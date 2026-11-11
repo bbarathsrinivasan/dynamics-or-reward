@@ -1,0 +1,21 @@
+numpy
+torch
+mujoco
+matplotlib
+pytest
+# dm_control is installed by setup.sh with --no-deps (its `labmaze` dependency fails to build on
+# Python 3.13 and cartpole does not need it). Its other runtime deps are listed here:
+absl-py
+dm-env
+dm-tree
+glfw
+lxml
+pyopengl
+pyparsing
+requests
+scipy
+tqdm
+etils
+protobuf
+h5py
+setuptools
