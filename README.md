@@ -27,6 +27,21 @@ CPU works (slow for full runs); a CUDA GPU is picked up automatically (`--device
 | `scripts/run_experiments.sh` | dense + sparse × 3 seeds → eval → plots |
 | `tests/` | env determinism/reward consistency, attribution identities, oracle sanity, smoke test |
 
+## Running on Modal
+
+```bash
+pip install modal && modal setup          # once
+modal run modal_run.py --mode check       # pytest + oracle sanity inside the Modal image
+modal run modal_run.py --mode smoke       # 3-epoch dense run, trained + evaluated end to end
+modal run modal_run.py --mode full        # dense + sparse x 3 seeds, in parallel, then attribution
+modal volume get dor-runs results ./results
+modal volume get dor-runs runs ./runs
+```
+
+One container per (task, seed); each trains, then evaluates every checkpoint and runs the `--oracle` sanity.
+Results live on the `dor-runs` volume. GPU defaults to T4 (`DOR_GPU=L4|A10G|none` to change). Override training
+args with `--epochs N --extra "--utd 5 --rollout_batch 5000"`. Training has no resume: a preempted job restarts from scratch.
+
 ## Workflow (maps to the plan)
 
 1. **Env + tests** — `pytest tests/test_env.py`. Replaying `(s,a)` from a saved state reproduces `(s',r)` exactly; the true-reward function matches the env's reward at every step; the wrapper tracks dm_control's own `env.step`.
