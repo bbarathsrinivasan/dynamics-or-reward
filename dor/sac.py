@@ -87,4 +87,5 @@ class SAC(nn.Module):
             for net, tgt in ((self.q1, self.q1_t), (self.q2, self.q2_t)):
                 for p, pt in zip(net.parameters(), tgt.parameters()):
                     pt.mul_(1 - self.tau).add_(self.tau * p)
-        return {"q_loss": q_loss.item(), "pi_loss": pi_loss.item(), "alpha": alpha.item()}
+        # Detached tensors, not floats: .item() forces a GPU sync on every one of the ~10 updates per env step.
+        return {"q_loss": q_loss.detach(), "pi_loss": pi_loss.detach(), "alpha": alpha}

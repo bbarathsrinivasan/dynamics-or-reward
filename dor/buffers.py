@@ -15,8 +15,14 @@ class ReplayBuffer:
         self.S2 = torch.zeros(self.cap, STATE_DIM, device=device)
         self.n, self.ptr = 0, 0
 
+    def _to_tensor(self, x):
+        # Tensors (possibly on GPU) must never round-trip through numpy.
+        if isinstance(x, torch.Tensor):
+            return x.to(device=self.device, dtype=torch.float32)
+        return torch.as_tensor(np.asarray(x), dtype=torch.float32, device=self.device)
+
     def add(self, S, A, R, S2):
-        S, A, R, S2 = [torch.as_tensor(np.asarray(x), dtype=torch.float32, device=self.device) for x in (S, A, R, S2)]
+        S, A, R, S2 = [self._to_tensor(x) for x in (S, A, R, S2)]
         S, A, R, S2 = S.reshape(-1, STATE_DIM), A.reshape(-1, ACT_DIM), R.reshape(-1), S2.reshape(-1, STATE_DIM)
         b = len(S)
         idx = (torch.arange(b, device=self.device) + self.ptr) % self.cap

@@ -148,7 +148,7 @@ def train(cfg: Config):
         if (step + 1) % cfg.epoch_steps == 0:
             ep = (step + 1) // cfg.epoch_steps
             ev = evaluate_real(cfg, sac, eval_env, cfg.eval_episodes)
-            row = [ep, step + 1, last_train_ret, ev, dm["val_mse_raw"], rm["val_mse_raw"], k, model_buf.n, sac_info["q_loss"], sac_info["alpha"], (time.time() - t0) / 60]
+            row = [ep, step + 1, last_train_ret, ev, dm["val_mse_raw"], rm["val_mse_raw"], k, model_buf.n, float(sac_info["q_loss"]), float(sac_info["alpha"]), (time.time() - t0) / 60]
             with open(csv_path, "a", newline="") as f:
                 csv.writer(f).writerow(row)
             print(f"epoch {ep:4d} step {step + 1:7d} train {last_train_ret:8.1f} eval {ev:8.1f} dyn_mse {dm['val_mse_raw']:.2e} rew_mse {rm['val_mse_raw']:.2e} k {k} ({row[-1]:.1f} min)", flush=True)
