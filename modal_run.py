@@ -7,11 +7,13 @@
     modal run modal_run.py --mode full               # dense (100 ep) + sparse (200 ep) x 3 seeds, in parallel
     modal run modal_run.py --mode full --tasks dense --seeds 1          # dense only, one seed
     modal run modal_run.py --mode full --epochs 60 --sparse_epochs 120 --extra "--utd 5"
-    modal run --detach modal_run.py --mode full      # keep running after you close the terminal
+    modal run --detach modal_run.py --mode full --no-wait   # submit and return: jobs keep running with your laptop OFF
 
     modal run modal_run.py --mode eval               # (re)evaluate every run already on the volume, then attribute
     modal run modal_run.py --mode attribute          # just rebuild the plots/CSV from existing eval JSONs
 
+    modal app list                                   # status of running/finished apps (or modal.com -> Apps)
+    modal app logs <app-id>                          # live logs from any machine; modal app stop <app-id> to cancel
     modal volume get dor-runs results ./results      # attribution_*.png + attribution_summary.csv
     modal volume get dor-runs runs ./runs            # run dirs: metrics.csv, checkpoints, eval/*.json
     modal volume get dor-runs runs/sparse_s0/metrics.csv ./m.csv     # peek at a run in progress
@@ -35,6 +37,9 @@ TAG = {"cartpole-swingup": "dense", "cartpole-swingup_sparse": "sparse"}
 REPO = "/root/repo"
 VOL_PATH = "/vol"
 COMMIT_EVERY_S = 600
+# SAC updates (~86% of train time) are single-thread / kernel-launch bound: more cores or a bigger GPU do not help.
+# 2 cores + 8 GiB is enough next to a T4; CPU-only runs get 4 cores because the model fits then run on CPU.
+CPU = 4 if GPU.lower() == "none" else 2
 
 app = modal.App("dynamics-or-reward")
 vol = modal.Volume.from_name("dor-runs", create_if_missing=True)
@@ -84,7 +89,7 @@ def check():
     return "tests passed"
 
 
-@app.function(image=image, gpu=None if GPU.lower() == "none" else GPU, cpu=4, timeout=24 * 3600, volumes={VOL_PATH: vol})
+@app.function(image=image, gpu=None if GPU.lower() == "none" else GPU, cpu=CPU, memory=8192, timeout=24 * 3600, volumes={VOL_PATH: vol})
 def run_job(task: str, seed: int, epochs: int, extra: str = "", n_starts: int = 50, horizon: int = 1000):
     """Train one (task, seed), then evaluate every checkpoint (+ oracle sanity) into the volume."""
     run_dir = f"{VOL_PATH}/runs/{TAG[task]}_s{seed}"
@@ -122,7 +127,7 @@ def attribute():
 
 @app.local_entrypoint()
 def main(mode: str = "full", epochs: int = 100, sparse_epochs: int = 200, seeds: int = 3, tasks: str = "dense,sparse",
-         extra: str = "", n_starts: int = 50, horizon: int = 1000):
+         extra: str = "", n_starts: int = 50, horizon: int = 1000, wait: bool = True):
     by_tag = {v: k for k, v in TAG.items()}
     if mode == "check":
         print(check.remote())
@@ -148,6 +153,14 @@ def main(mode: str = "full", epochs: int = 100, sparse_epochs: int = 200, seeds:
     else:
         raise SystemExit("--mode must be check | smoke | full | eval | attribute")
     print(f"launching {len(jobs)} job(s):", [(TAG[j[0]], j[1], j[2]) for j in jobs])
+    if not wait:
+        # Fire and forget: submit the jobs and return. Together with `modal run --detach` the jobs keep running
+        # on Modal after this process exits, so you can close the laptop. Jobs evaluate themselves when training
+        # ends; build the plots later with `--mode attribute`.
+        calls = [run_job.spawn(*j) for j in jobs]
+        print("submitted:", [(TAG[j[0]], j[1], c.object_id) for j, c in zip(jobs, calls)])
+        print("Safe to close your laptop. Later: modal run modal_run.py --mode attribute")
+        return
     for r in run_job.starmap(jobs):
         print(r)
     attribute.remote()
