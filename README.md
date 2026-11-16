@@ -30,17 +30,23 @@ CPU works (slow for full runs); a CUDA GPU is picked up automatically (`--device
 ## Running on Modal
 
 ```bash
-pip install modal && modal setup          # once
-modal run modal_run.py --mode check       # pytest + oracle sanity inside the Modal image
-modal run modal_run.py --mode smoke       # 3-epoch dense run, trained + evaluated end to end
-modal run modal_run.py --mode full        # dense + sparse x 3 seeds, in parallel, then attribution
+pip install modal && modal setup                       # once
+modal run modal_run.py --mode check                    # pytest + oracle sanity inside the Modal image
+modal run modal_run.py --mode smoke                    # 3-epoch dense run, trained + evaluated end to end
+modal run --detach modal_run.py --mode full            # dense (100 ep) + sparse (200 ep) x 3 seeds, in parallel
+modal run modal_run.py --mode full --tasks dense --seeds 1   # subset
+modal run modal_run.py --mode eval                     # (re)evaluate every run already on the volume, then attribute
 modal volume get dor-runs results ./results
 modal volume get dor-runs runs ./runs
 ```
 
-One container per (task, seed); each trains, then evaluates every checkpoint and runs the `--oracle` sanity.
-Results live on the `dor-runs` volume. GPU defaults to T4 (`DOR_GPU=L4|A10G|none` to change). Override training
-args with `--epochs N --extra "--utd 5 --rollout_batch 5000"`. Training has no resume: a preempted job restarts from scratch.
+One container per (task, seed). Each trains, then evaluates every checkpoint at `--horizon 1000` (`--n_starts 50`) and runs the
+`--oracle` sanity. Results live on the `dor-runs` volume, which training jobs commit every 10 minutes, so you can watch
+`runs/<run>/metrics.csv` and checkpoints while a job is still running, and `--mode eval` recovers a job that timed out.
+GPU defaults to T4 (`DOR_GPU=L4|A10G|none`). Override training args with
+`--epochs N --sparse_epochs M --extra "--utd 5 --model_max_epochs 5"`. Training has no resume.
+Sparse gets more epochs by default because sparse swingup sits at ~0 return for a long time before it takes off
+(DreamerV3 took ~275k steps); 200 epochs is a guess. Physics is pinned (mujoco 3.3.0, dm_control 1.0.28) to match the DreamerV3 track.
 
 ## Workflow (maps to the plan)
 

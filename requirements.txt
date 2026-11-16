@@ -1,6 +1,6 @@
 numpy
 torch
-mujoco
+mujoco==3.3.0
 matplotlib
 pytest
 # dm_control is installed by setup.sh with --no-deps (its `labmaze` dependency fails to build on

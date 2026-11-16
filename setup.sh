@@ -6,7 +6,7 @@ python3 -m venv .venv
 pip install -U pip
 pip install -r requirements.txt
 # --no-deps: avoids the labmaze build failure on Python >= 3.13 (labmaze is only used by the maze tasks)
-pip install --no-deps dm_control
+pip install --no-deps dm_control==1.0.28
 python - <<'EOF'
 from dm_control import suite
 import torch

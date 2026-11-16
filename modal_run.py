@@ -2,16 +2,27 @@
 
     pip install modal && modal setup                 # once, on your machine
 
-    modal run modal_run.py --mode check             # install check: pytest + oracle sanity (CPU, ~minutes)
-    modal run modal_run.py --mode smoke             # 3-epoch run on dense seed 0, evaluated end to end
-    modal run modal_run.py --mode full              # dense + sparse x 3 seeds, 100 epochs each, in parallel
-    modal run modal_run.py --mode full --epochs 60 --extra "--utd 5"
+    modal run modal_run.py --mode check              # install check: pytest + oracle sanity (CPU, minutes)
+    modal run modal_run.py --mode smoke              # 3-epoch dense run, evaluated end to end
+    modal run modal_run.py --mode full               # dense (100 ep) + sparse (200 ep) x 3 seeds, in parallel
+    modal run modal_run.py --mode full --tasks dense --seeds 1          # dense only, one seed
+    modal run modal_run.py --mode full --epochs 60 --sparse_epochs 120 --extra "--utd 5"
+    modal run --detach modal_run.py --mode full      # keep running after you close the terminal
 
-    modal volume get dor-runs results ./results     # attribution_*.png + attribution_summary.csv
-    modal volume get dor-runs runs ./runs           # run dirs: metrics.csv, checkpoints, eval/*.json
+    modal run modal_run.py --mode eval               # (re)evaluate every run already on the volume, then attribute
+    modal run modal_run.py --mode attribute          # just rebuild the plots/CSV from existing eval JSONs
+
+    modal volume get dor-runs results ./results      # attribution_*.png + attribution_summary.csv
+    modal volume get dor-runs runs ./runs            # run dirs: metrics.csv, checkpoints, eval/*.json
+    modal volume get dor-runs runs/sparse_s0/metrics.csv ./m.csv     # peek at a run in progress
+
+Training jobs commit the volume every 10 minutes, so metrics.csv and checkpoints are visible (and survive
+a timeout) while a job is still running. If a job dies, `--mode eval` evaluates whatever checkpoints exist.
 
 Env: DOR_GPU=T4 (default) | L4 | A10G | none   -> GPU type for training jobs ("none" = CPU only).
+Physics is pinned to the same MuJoCo / dm_control versions as the DreamerV3 track, so the two are comparable.
 """
+import glob
 import os
 import subprocess
 import sys
@@ -23,13 +34,14 @@ TASKS = ["cartpole-swingup", "cartpole-swingup_sparse"]
 TAG = {"cartpole-swingup": "dense", "cartpole-swingup_sparse": "sparse"}
 REPO = "/root/repo"
 VOL_PATH = "/vol"
+COMMIT_EVERY_S = 600
 
 app = modal.App("dynamics-or-reward")
 vol = modal.Volume.from_name("dor-runs", create_if_missing=True)
 
 image = (
     modal.Image.debian_slim(python_version="3.11")
-    .pip_install("numpy", "torch", "mujoco", "dm_control", "matplotlib", "pytest")
+    .pip_install("numpy", "torch", "mujoco==3.3.0", "dm_control==1.0.28", "matplotlib", "pytest")
     .add_local_dir(
         os.path.dirname(os.path.abspath(__file__)),
         REPO,
@@ -38,10 +50,31 @@ image = (
 )
 
 
-def sh(cmd, **kw):
-    """Run a command in the repo, streaming output; raise on failure."""
+def sh(cmd, commit_every=None):
+    """Run a command in the repo, streaming output; raise on failure.
+    With commit_every (seconds), commit the volume periodically while the command runs."""
     print("+", " ".join(cmd), flush=True)
-    subprocess.run(cmd, cwd=REPO, check=True, env={**os.environ, "PYTHONWARNINGS": "ignore"}, **kw)
+    env = {**os.environ, "PYTHONWARNINGS": "ignore"}
+    if not commit_every:
+        subprocess.run(cmd, cwd=REPO, check=True, env=env)
+        return
+    p = subprocess.Popen(cmd, cwd=REPO, env=env)
+    while True:
+        try:
+            rc = p.wait(timeout=commit_every)
+            break
+        except subprocess.TimeoutExpired:
+            vol.commit()
+            print("[volume committed]", flush=True)
+    if rc:
+        raise subprocess.CalledProcessError(rc, cmd)
+
+
+def evaluate_run(run_dir, n_starts, horizon):
+    """Four-cell eval of every checkpoint in run_dir, then the oracle sanity (every line must show A=B=C=D)."""
+    ev = [sys.executable, "scripts/eval.py", run_dir, "--n_starts", str(n_starts), "--horizon", str(horizon)]
+    sh(ev)
+    sh(ev + ["--oracle"])
 
 
 @app.function(image=image, cpu=2, timeout=1800)
@@ -51,18 +84,32 @@ def check():
     return "tests passed"
 
 
-@app.function(image=image, gpu=None if GPU.lower() == "none" else GPU, cpu=4, timeout=8 * 3600, volumes={VOL_PATH: vol})
-def run_job(task: str, seed: int, epochs: int, extra: str = "", n_starts: int = 100, horizon: int = 200):
+@app.function(image=image, gpu=None if GPU.lower() == "none" else GPU, cpu=4, timeout=24 * 3600, volumes={VOL_PATH: vol})
+def run_job(task: str, seed: int, epochs: int, extra: str = "", n_starts: int = 50, horizon: int = 1000):
     """Train one (task, seed), then evaluate every checkpoint (+ oracle sanity) into the volume."""
     run_dir = f"{VOL_PATH}/runs/{TAG[task]}_s{seed}"
-    train = [sys.executable, "scripts/train.py", "--task", task, "--seed", str(seed), "--epochs", str(epochs), "--out_dir", run_dir]
-    sh(train + extra.split())
+    train = [sys.executable, "scripts/train.py", "--task", task, "--seed", str(seed), "--epochs", str(epochs),
+             "--out_dir", run_dir, "--ckpt_every", str(max(5, epochs // 25))]
+    sh(train + extra.split(), commit_every=COMMIT_EVERY_S)  # `extra` comes last, so it can override --ckpt_every etc.
     vol.commit()  # training result is safe even if eval fails
-    ev = [sys.executable, "scripts/eval.py", run_dir, "--n_starts", str(n_starts), "--horizon", str(horizon)]
-    sh(ev)
-    sh(ev + ["--oracle"])  # every oracle line must show A=B=C=D
+    evaluate_run(run_dir, n_starts, horizon)
     vol.commit()
     return f"{TAG[task]}_s{seed}: done"
+
+
+@app.function(image=image, cpu=2, timeout=600, volumes={VOL_PATH: vol})
+def list_runs():
+    vol.reload()
+    return sorted(os.path.basename(p) for p in glob.glob(f"{VOL_PATH}/runs/*") if os.path.isdir(p))
+
+
+@app.function(image=image, cpu=4, timeout=6 * 3600, volumes={VOL_PATH: vol})
+def eval_run(name: str, n_starts: int = 50, horizon: int = 1000):
+    """Evaluate every checkpoint already on the volume for one run (use after a timeout or crash)."""
+    vol.reload()
+    evaluate_run(f"{VOL_PATH}/runs/{name}", n_starts, horizon)
+    vol.commit()
+    return f"{name}: evaluated"
 
 
 @app.function(image=image, cpu=2, timeout=1800, volumes={VOL_PATH: vol})
@@ -74,16 +121,33 @@ def attribute():
 
 
 @app.local_entrypoint()
-def main(mode: str = "full", epochs: int = 100, seeds: int = 3, extra: str = ""):
+def main(mode: str = "full", epochs: int = 100, sparse_epochs: int = 200, seeds: int = 3, tasks: str = "dense,sparse",
+         extra: str = "", n_starts: int = 50, horizon: int = 1000):
+    by_tag = {v: k for k, v in TAG.items()}
     if mode == "check":
         print(check.remote())
+        return
+    if mode == "attribute":
+        attribute.remote()
+        return
+    if mode == "eval":
+        names = list_runs.remote()
+        print("runs on volume:", names)
+        for r in eval_run.starmap([(n, n_starts, horizon) for n in names]):
+            print(r)
+        attribute.remote()
         return
     if mode == "smoke":
         jobs = [(TASKS[0], 0, 3, "--ckpt_every 1 " + extra, 20, 100)]
     elif mode == "full":
-        jobs = [(t, s, epochs, extra, 100, 200) for t in TASKS for s in range(seeds)]
+        bad = [t for t in tasks.split(",") if t not in by_tag]
+        if bad:
+            raise SystemExit(f"--tasks entries must be from {sorted(by_tag)}, got {bad}")
+        jobs = [(by_tag[t], s, epochs if t == "dense" else sparse_epochs, extra, n_starts, horizon)
+                for t in tasks.split(",") for s in range(seeds)]
     else:
-        raise SystemExit("--mode must be check | smoke | full")
+        raise SystemExit("--mode must be check | smoke | full | eval | attribute")
+    print(f"launching {len(jobs)} job(s):", [(TAG[j[0]], j[1], j[2]) for j in jobs])
     for r in run_job.starmap(jobs):
         print(r)
     attribute.remote()
