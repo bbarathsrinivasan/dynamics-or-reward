@@ -18,7 +18,7 @@ import torch
 from dor.attribution import attribute_paired
 from dor.buffers import ReplayBuffer
 from dor.env import StateEnv, sample_reset_states
-from dor.features import ACT_DIM
+from dor import features as F
 from dor.mbpo import load_checkpoint
 from dor.oracle import LearnedDynamics, LearnedReward, OracleDynamics, OracleReward
 
@@ -27,7 +27,7 @@ def run_cells(policy, dyn, rew, true_env, starts, horizon, gamma=1.0, seed=0, de
     """policy.act(S, eps, deterministic); dyn.sample(S, A, gen); rew.predict(S, A, S2, gen?)."""
     N = len(starts)
     rng = np.random.default_rng(seed)
-    eps = rng.standard_normal((horizon, N, ACT_DIM))  # shared policy noise
+    eps = rng.standard_normal((horizon, N, F.ACT_DIM))  # shared policy noise
     gen = None if not hasattr(dyn, "model") else torch.Generator(device=dyn.device).manual_seed(seed)
     ret = {c: np.zeros(N) for c in "ABCD"}
     s_real, s_imag = starts.copy(), starts.copy()

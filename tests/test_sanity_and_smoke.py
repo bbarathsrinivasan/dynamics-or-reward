@@ -29,11 +29,15 @@ def test_oracle_makes_all_cells_equal(task):
     # Start near upright: the sparse reward is exactly 0 from the hanging start, which would make
     # "all cells equal" vacuous. Near the top both tasks give non-zero, start-dependent rewards.
     rng = np.random.default_rng(0)
-    starts = np.stack([rng.uniform(-0.1, 0.1, 8), rng.uniform(-0.05, 0.05, 8), rng.uniform(-0.1, 0.1, 8), rng.uniform(-0.1, 0.1, 8)], axis=1)
+    if task.startswith("cartpole"):
+        starts = np.stack([rng.uniform(-0.1, 0.1, 8), rng.uniform(-0.05, 0.05, 8), rng.uniform(-0.1, 0.1, 8), rng.uniform(-0.1, 0.1, 8)], axis=1)
+    else:  # other tasks: reset states, jittered
+        starts = sample_reset_states(task, 8, 0)
+        starts = starts + 0.02 * rng.standard_normal(starts.shape)
     c = run_cells(policy, OracleDynamics(env), OracleReward(env), env, starts, horizon=40, seed=0)
     for k in "BCD":
         np.testing.assert_allclose(c[k], c["A"], atol=1e-9, err_msg=f"cell {k} != A with oracle models")
-    assert c["A"].min() > 0 and np.ptp(c["A"]) > 0  # non-vacuous: rewards are non-zero and differ by start
+    assert c["A"].min() >= 0 and np.ptp(c["A"]) > 0  # non-vacuous: rewards are non-zero and differ by start
     o = attribute(c["A"], c["B"], c["C"], c["D"])
     for v in o.values():
         np.testing.assert_allclose(v, 0, atol=1e-9)

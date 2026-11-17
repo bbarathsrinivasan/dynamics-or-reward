@@ -13,7 +13,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from dor.features import ACT_DIM, FEAT_DIM, STATE_DIM, featurize
+from dor import features as FT
+from dor.features import featurize
 
 
 class EnsembleLinear(nn.Module):
@@ -128,7 +129,7 @@ class DynamicsModel:
 
     def __init__(self, cfg, device):
         self.device = device
-        self.net = ProbEnsemble(FEAT_DIM + ACT_DIM, STATE_DIM, cfg.n_members, cfg.n_elites, cfg.model_hidden, cfg.model_layers, cfg.model_lr).to(device)
+        self.net = ProbEnsemble(FT.FEAT_DIM + FT.ACT_DIM, FT.STATE_DIM, cfg.n_members, cfg.n_elites, cfg.model_hidden, cfg.model_layers, cfg.model_lr).to(device)
 
     @staticmethod
     def inputs(S, A):
@@ -152,7 +153,7 @@ class RewardModel:
 
     def __init__(self, cfg, device):
         self.device = device
-        self.net = ProbEnsemble(2 * FEAT_DIM + ACT_DIM, 1, cfg.n_members, cfg.n_elites, cfg.model_hidden, cfg.model_layers, cfg.model_lr).to(device)
+        self.net = ProbEnsemble(2 * FT.FEAT_DIM + FT.ACT_DIM, 1, cfg.n_members, cfg.n_elites, cfg.model_hidden, cfg.model_layers, cfg.model_lr).to(device)
 
     @staticmethod
     def inputs(S, A, S2):

@@ -1,7 +1,7 @@
 import numpy as np
 import torch
 
-from dor.features import ACT_DIM, STATE_DIM
+from dor import features as F
 
 
 class ReplayBuffer:
@@ -9,10 +9,10 @@ class ReplayBuffer:
 
     def __init__(self, capacity, device):
         self.cap, self.device = int(capacity), device
-        self.S = torch.zeros(self.cap, STATE_DIM, device=device)
-        self.A = torch.zeros(self.cap, ACT_DIM, device=device)
+        self.S = torch.zeros(self.cap, F.STATE_DIM, device=device)
+        self.A = torch.zeros(self.cap, F.ACT_DIM, device=device)
         self.R = torch.zeros(self.cap, device=device)
-        self.S2 = torch.zeros(self.cap, STATE_DIM, device=device)
+        self.S2 = torch.zeros(self.cap, F.STATE_DIM, device=device)
         self.n, self.ptr = 0, 0
 
     def _to_tensor(self, x):
@@ -23,7 +23,7 @@ class ReplayBuffer:
 
     def add(self, S, A, R, S2):
         S, A, R, S2 = [self._to_tensor(x) for x in (S, A, R, S2)]
-        S, A, R, S2 = S.reshape(-1, STATE_DIM), A.reshape(-1, ACT_DIM), R.reshape(-1), S2.reshape(-1, STATE_DIM)
+        S, A, R, S2 = S.reshape(-1, F.STATE_DIM), A.reshape(-1, F.ACT_DIM), R.reshape(-1), S2.reshape(-1, F.STATE_DIM)
         b = len(S)
         idx = (torch.arange(b, device=self.device) + self.ptr) % self.cap
         self.S[idx], self.A[idx], self.R[idx], self.S2[idx] = S, A, R, S2

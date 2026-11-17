@@ -12,7 +12,7 @@ def test_replay_from_state_reproduces_transition(task):
     rng = np.random.default_rng(0)
     s = env.reset()
     for _ in range(300):
-        a = rng.uniform(-1, 1, 1)
+        a = rng.uniform(-1, 1, env.act_dim)
         s2, r, _ = env.step(a)
         s2o, ro = oracle.true_step(s, a)
         np.testing.assert_array_equal(s2, s2o)
@@ -26,7 +26,7 @@ def test_true_reward_matches_env_reward(task):
     rng = np.random.default_rng(1)
     s = env.reset()
     for _ in range(300):
-        a = rng.uniform(-1, 1, 1)
+        a = rng.uniform(-1, 1, env.act_dim)
         s2, r, _ = env.step(a)
         assert oracle.reward(s2, a) == pytest.approx(r, abs=1e-12)
 
@@ -42,7 +42,7 @@ def test_matches_dm_control(task):
     np.testing.assert_allclose(s, dm.physics.get_state(), atol=1e-12)
     rng = np.random.default_rng(3)
     for _ in range(200):
-        a = rng.uniform(-1, 1, 1)
+        a = rng.uniform(-1, 1, env.act_dim)
         ts = dm.step(a)
         s, r, _ = env.step(a)
         np.testing.assert_allclose(s, dm.physics.get_state(), atol=1e-6)

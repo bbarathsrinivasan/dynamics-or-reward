@@ -17,7 +17,8 @@ import torch
 from dor.buffers import ReplayBuffer
 from dor.config import Config
 from dor.env import StateEnv
-from dor.features import ACT_DIM, featurize
+from dor import features as F
+from dor.features import featurize
 from dor.models import DynamicsModel, RewardModel
 from dor.sac import SAC
 
@@ -29,6 +30,7 @@ def get_device(name):
 
 
 def build(cfg, device):
+    F.set_task(cfg.task)
     return SAC(cfg, device), DynamicsModel(cfg, device), RewardModel(cfg, device)
 
 
@@ -127,7 +129,7 @@ def train(cfg: Config):
             branched_rollouts(cfg, sac, dyn, rew, env_buf, model_buf, k)
 
         if step < cfg.init_steps:
-            a = rng.uniform(-1, 1, size=ACT_DIM)
+            a = rng.uniform(-1, 1, size=F.ACT_DIM)
         else:
             a = sac.actor.act(s[None])[0]
         s2, r, done = env.step(a)

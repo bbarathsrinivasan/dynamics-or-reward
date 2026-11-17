@@ -12,26 +12,27 @@ task's reward. `reward()` does exactly that and never steps the simulator.
 import numpy as np
 from dm_control import suite
 
-from dor.features import ACT_DIM, STATE_DIM
+from dor import features as F
 
-TASKS = ("cartpole-swingup", "cartpole-swingup_sparse")
+TASKS = tuple(F.TASK_SPECS)
 
 
 class StateEnv:
     def __init__(self, task="cartpole-swingup", seed=0, episode_len=1000):
         assert task in TASKS, f"task must be one of {TASKS}"
+        F.set_task(task)
         domain, name = task.split("-", 1)
         self.task_name = task
         self.env = suite.load(domain, name, task_kwargs={"random": seed})
         self.physics = self.env.physics
         self.task = self.env.task
         self._n_sub = self.env._n_sub_steps  # physics steps per control step
-        assert episode_len <= 1000, "DMC cartpole time limit is 1000 control steps"
+        assert episode_len <= 1000, "DMC time limit is 1000 control steps"
         self.episode_len = episode_len
         self.t = 0
-        self.state_dim = STATE_DIM
-        self.act_dim = ACT_DIM
-        assert self.physics.get_state().shape[0] == STATE_DIM
+        self.state_dim = F.STATE_DIM
+        self.act_dim = F.ACT_DIM
+        assert self.physics.get_state().shape[0] == F.STATE_DIM, (task, self.physics.get_state().shape)
 
     # ---- state access -------------------------------------------------
     def get_state(self):

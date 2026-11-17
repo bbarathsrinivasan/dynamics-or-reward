@@ -32,8 +32,9 @@ import sys
 import modal
 
 GPU = os.environ.get("DOR_GPU", "T4")
-TASKS = ["cartpole-swingup", "cartpole-swingup_sparse"]
-TAG = {"cartpole-swingup": "dense", "cartpole-swingup_sparse": "sparse"}
+TASKS = ["cartpole-swingup", "cartpole-swingup_sparse", "acrobot-swingup", "cheetah-run", "walker-walk", "hopper-hop"]
+TAG = {"cartpole-swingup": "dense", "cartpole-swingup_sparse": "sparse", "acrobot-swingup": "acrobot", "cheetah-run": "cheetah",
+       "walker-walk": "walker", "hopper-hop": "hopper"}
 REPO = "/root/repo"
 VOL_PATH = "/vol"
 COMMIT_EVERY_S = 600
@@ -170,7 +171,7 @@ def main(mode: str = "full", epochs: int = 100, sparse_epochs: int = 200, seeds:
         bad = [t for t in tasks.split(",") if t not in by_tag]
         if bad:
             raise SystemExit(f"--tasks entries must be from {sorted(by_tag)}, got {bad}")
-        jobs = [(by_tag[t], s, epochs if t == "dense" else sparse_epochs, extra, n_starts, horizon)
+        jobs = [(by_tag[t], s, sparse_epochs if t == "sparse" else epochs, extra, n_starts, horizon)
                 for t in tasks.split(",") for s in range(seeds)]
     else:
         raise SystemExit("--mode must be check | smoke | full | eval | attribute | overtrain")

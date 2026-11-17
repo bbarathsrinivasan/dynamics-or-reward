@@ -6,7 +6,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from dor.features import ACT_DIM, FEAT_DIM, featurize
+from dor import features as FT
+from dor.features import featurize
 
 
 def mlp(i, o, hidden=256, layers=2):
@@ -21,7 +22,7 @@ def mlp(i, o, hidden=256, layers=2):
 class Actor(nn.Module):
     def __init__(self, hidden=256):
         super().__init__()
-        self.net = mlp(FEAT_DIM, 2 * ACT_DIM, hidden)
+        self.net = mlp(FT.FEAT_DIM, 2 * FT.ACT_DIM, hidden)
 
     def forward(self, feat, eps=None, deterministic=False):
         mu, log_std = self.net(feat).chunk(2, dim=-1)
@@ -49,12 +50,13 @@ class Actor(nn.Module):
 class SAC(nn.Module):
     def __init__(self, cfg, device):
         super().__init__()
+        FT.set_task(cfg.task)
         self.actor = Actor(cfg.sac_hidden)
-        self.q1, self.q2 = mlp(FEAT_DIM + ACT_DIM, 1, cfg.sac_hidden), mlp(FEAT_DIM + ACT_DIM, 1, cfg.sac_hidden)
+        self.q1, self.q2 = mlp(FT.FEAT_DIM + FT.ACT_DIM, 1, cfg.sac_hidden), mlp(FT.FEAT_DIM + FT.ACT_DIM, 1, cfg.sac_hidden)
         self.q1_t, self.q2_t = copy.deepcopy(self.q1), copy.deepcopy(self.q2)
         self.log_alpha = nn.Parameter(torch.tensor(0.0))
         self.to(device)
-        self.gamma, self.tau, self.target_entropy = cfg.gamma, cfg.tau, -float(ACT_DIM)
+        self.gamma, self.tau, self.target_entropy = cfg.gamma, cfg.tau, -float(FT.ACT_DIM)
         self.opt_a = torch.optim.Adam(self.actor.parameters(), lr=cfg.sac_lr)
         self.opt_q = torch.optim.Adam(list(self.q1.parameters()) + list(self.q2.parameters()), lr=cfg.sac_lr)
         self.opt_alpha = torch.optim.Adam([self.log_alpha], lr=cfg.sac_lr)
