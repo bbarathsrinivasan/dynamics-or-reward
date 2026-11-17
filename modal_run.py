@@ -117,6 +117,18 @@ def eval_run(name: str, n_starts: int = 50, horizon: int = 1000):
     return f"{name}: evaluated"
 
 
+@app.function(image=image, gpu=None if GPU.lower() == "none" else GPU, cpu=CPU, memory=8192, timeout=6 * 3600, volumes={VOL_PATH: vol})
+def overtrain_job(run: str, epoch: int, k: int, updates: int = 100000, extra: str = ""):
+    """Freeze the models of runs/<run>/ckpt_<epoch>, keep training the policy inside them, evaluate the 4 cells along the way."""
+    vol.reload()
+    out = f"{VOL_PATH}/overtrain/{run}_e{epoch}_k{k}" + ("_" + extra.replace("--", "").replace(" ", "") if extra else "")
+    cmd = [sys.executable, "scripts/overtrain.py", f"{VOL_PATH}/runs/{run}", "--epoch", str(epoch), "--k", str(k),
+           "--updates", str(updates), "--out_dir", out]
+    sh(cmd + extra.split(), commit_every=COMMIT_EVERY_S)
+    vol.commit()
+    return f"{out}: done"
+
+
 @app.function(image=image, cpu=2, timeout=1800, volumes={VOL_PATH: vol})
 def attribute():
     vol.reload()
@@ -127,7 +139,8 @@ def attribute():
 
 @app.local_entrypoint()
 def main(mode: str = "full", epochs: int = 100, sparse_epochs: int = 200, seeds: int = 3, tasks: str = "dense,sparse",
-         extra: str = "", n_starts: int = 50, horizon: int = 1000, wait: bool = True):
+         extra: str = "", n_starts: int = 50, horizon: int = 1000, wait: bool = True,
+         ot_runs: str = "dense_s0", ot_epochs: str = "10,20", ot_ks: str = "5,25,100", ot_updates: int = 100000):
     by_tag = {v: k for k, v in TAG.items()}
     if mode == "check":
         print(check.remote())
@@ -142,6 +155,15 @@ def main(mode: str = "full", epochs: int = 100, sparse_epochs: int = 200, seeds:
             print(r)
         attribute.remote()
         return
+    if mode == "overtrain":
+        jobs = [(r, int(e), int(k), ot_updates, extra) for r in ot_runs.split(",") for e in ot_epochs.split(",") for k in ot_ks.split(",")]
+        print(f"launching {len(jobs)} overtrain job(s):", [j[:3] for j in jobs])
+        if not wait:
+            print("submitted:", [c.object_id for c in [overtrain_job.spawn(*j) for j in jobs]])
+            return
+        for r in overtrain_job.starmap(jobs):
+            print(r)
+        return
     if mode == "smoke":
         jobs = [(TASKS[0], 0, 3, "--ckpt_every 1 " + extra, 20, 100)]
     elif mode == "full":
@@ -151,7 +173,7 @@ def main(mode: str = "full", epochs: int = 100, sparse_epochs: int = 200, seeds:
         jobs = [(by_tag[t], s, epochs if t == "dense" else sparse_epochs, extra, n_starts, horizon)
                 for t in tasks.split(",") for s in range(seeds)]
     else:
-        raise SystemExit("--mode must be check | smoke | full | eval | attribute")
+        raise SystemExit("--mode must be check | smoke | full | eval | attribute | overtrain")
     print(f"launching {len(jobs)} job(s):", [(TAG[j[0]], j[1], j[2]) for j in jobs])
     if not wait:
         # Fire and forget: submit the jobs and return. Together with `modal run --detach` the jobs keep running
