@@ -1,0 +1,13 @@
+{
+  "run_dir": "/vol/runs/dense_s1",
+  "epoch": 5,
+  "k": 100,
+  "updates": 100000,
+  "real_ratio": 0.0,
+  "fresh": false,
+  "n_real_transitions": 5000,
+  "rollout_batch": 10000,
+  "refresh_every": 2500,
+  "task": "cartpole-swingup",
+  "ckpt_seed": 1
+}

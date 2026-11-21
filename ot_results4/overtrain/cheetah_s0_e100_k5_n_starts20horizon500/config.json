@@ -1,0 +1,13 @@
+{
+  "run_dir": "/vol/runs/cheetah_s0",
+  "epoch": 100,
+  "k": 5,
+  "updates": 100000,
+  "real_ratio": 0.0,
+  "fresh": false,
+  "n_real_transitions": 100000,
+  "rollout_batch": 10000,
+  "refresh_every": 2500,
+  "task": "cheetah-run",
+  "ckpt_seed": 0
+}

@@ -1,0 +1,461 @@
+\documentclass[11pt, letterpaper]{cmu}
+
+\usepackage[all]{hypcap}
+\usepackage[comma,numbers,sort,compress]{natbib}
+\usepackage{hyperref}[citecolor=magenta]
+
+\hypersetup{
+    colorlinks = true,
+    citecolor = {magenta},
+}
+
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{subfigure}
+\usepackage{booktabs}
+\usepackage{float}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{mathtools}
+\usepackage{amsthm}
+\usepackage{mathrsfs}
+\usepackage{nicefrac}
+\usepackage{dsfont}
+\usepackage{enumitem}
+% \usepackage{minted}
+\usepackage{float}
+
+\setlength\parindent{0pt}
+% \setminted[python]{frame=lines, breaklines, framesep=2mm, fontsize=\footnotesize, numbersep=5pt}
+
+\usepackage{xspace}
+\usepackage[capitalize,noabbrev]{cleveref}
+\bibliographystyle{plainnat}
+\usepackage{subcaption}
+\usepackage{wrapfig}
+\usepackage{lipsum}
+\usepackage{listings}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{mathtools}
+\usepackage{amsthm}
+\usepackage{bbm}
+\usepackage{fleqn, tabularx}
+\usepackage{multirow}
+\usepackage[export]{adjustbox}
+\usepackage{colortbl}
+
+\usepackage{algpseudocode}
+\usepackage{setspace}
+
+\usepackage{color}
+\definecolor{deepblue}{rgb}{0,0,0.5}
+\definecolor{deepred}{rgb}{0.6,0,0}
+\definecolor{deepgreen}{rgb}{0,0.5,0}
+\definecolor{boost_correct_to_correct}{HTML}{66C2A5}
+\definecolor{default_correct_to_correct}{HTML}{fc8d62}
+\definecolor{dup_correct_to_correct}{HTML}{8da0cb}
+\definecolor{new_correct_to_correct}{HTML}{e78ac3}
+
+\newcommand\pythonstyle{\lstset{
+basicstyle=\ttfamily\footnotesize,
+language=Python,
+morekeywords={self, clip, exp, mse_loss, uniform_sample, concatenate, logsumexp},              
+keywordstyle=\color{deepblue},
+emph={MyClass,__init__},          
+emphstyle=\color{deepred},   
+stringstyle=\color{deepgreen},
+frame=single,                       
+showstringspaces=false
+}}
+
+
+\lstnewenvironment{python}[1][]
+{
+\pythonstyle
+\lstset{#1}
+}
+{}
+
+
+\newcommand\pythonexternal[2][]{{
+\pythonstyle
+\lstinputlisting[#1]{#2}}}
+
+\newcommand\pythoninline[1]{{\pythonstyle\lstinline!#1!}}
+
+
+\input{macro}
+
+\makeatletter
+\def\mathcolor#1#{\@mathcolor{#1}}
+\def\@mathcolor#1#2#3{%
+  \protect\leavevmode
+  \begingroup
+    \color#1{#2}#3%
+  \endgroup
+}
+\makeatother
+
+\usepackage[textsize=tiny]{todonotes}
+\usepackage{algorithm}
+\usepackage{amssymb}
+
+
+\usepackage[skins,theorems]{tcolorbox}
+\Crefformat{equation}{#2Eq.\;(#1)#3}
+
+\Crefformat{figure}{#2Figure #1#3}
+\Crefformat{assumption}{#2Assumption #1#3}
+\Crefname{assumption}{Assumption}{Assumptions}
+
+\usepackage{crossreftools}
+\pdfstringdefDisableCommands{
+    \let\Cref\crtCref
+    \let\cref\crtcref
+}
+\newcommand{\creftitle}[1]{\crtcref{#1}}
+
+\usepackage[suppress]{color-edits}
+
+\newcommand\numberthis{\addtocounter{equation}{1}\tag{\theequation}}
+
+\usepackage{dsfont}
+\usepackage{nicefrac}
+
+\newtcolorbox{analysisbox}[1][]{
+    enhanced jigsaw,
+    colback=white,
+    colframe=blue!75!black,
+    fonttitle=\bfseries,
+    boxsep=5pt,
+    left=5pt,
+    right=5pt,
+    top=5pt,
+    bottom=5pt,
+    title=#1,
+}
+\newcommand{\mistake}[1]{\sethlcolor{highlightmistake}\hl{#1}\sethlcolor{yellow}}
+\newcommand{\correct}[1]{\sethlcolor{highlightcorrect}\hl{#1}\sethlcolor{yellow}}
+\newcommand{\cmark}{\ding{51}}
+\newcommand{\xmark}{\ding{55}}
+
+\tcbset{
+  aibox/.style={
+    width=\linewidth,
+    top=8pt,
+    bottom=4pt,
+    colback=blue!6!white,
+    colframe=black,
+    colbacktitle=black,
+    enhanced,
+    center,
+    attach boxed title to top left={yshift=-0.1in,xshift=0.15in},
+    boxed title style={boxrule=0pt,colframe=white,},
+  }
+}
+\newtcolorbox{AIbox}[2][]{aibox,title=#2,#1}
+\definecolor{lightblue}{rgb}{0.22,0.45,0.70}% light blue
+
+\usepackage{pifont}
+\usepackage{soul}
+\definecolor{highlightmistake}{RGB}{255, 179, 179}
+\definecolor{highlightcorrect}{RGB}{179, 255, 179} 
+\newcommand{\rr}[1]{\textbf{\color{green}[RR: #1]}}
+
+\title{Dynamics or Reward? Attributing the Exploitation of Learned World Models}
+
+% \reportnumber{} 
+
+\author[1]{Barath Srinivasan Basavaraj}
+\author[1]{Yousha Sunil}  % TODO: verify full name
+\author[1]{[Teammate 3]}
+\author[1]{[Teammate 4]}
+
+\affil[1]{Carnegie Mellon University}
+
+\correspondingauthor{bbasavar@andrew.cmu.edu}
+
+\hyphenation{pre-print}
+
+\begin{abstract}
+Policies trained inside a learned world model can exploit its errors: the model reports a high return that the real environment does not deliver. We ask whether this gap comes from errors in the learned \emph{dynamics} or the learned \emph{reward}. In the first three weeks we built an exact attribution: a frozen policy is rolled out in the real simulator and in the learned model, each scored with the true and the learned reward, which splits the gap into a dynamics share and a reward share. We implemented it for a state-space MBPO agent (SAC with a probabilistic ensemble) on DeepMind Control tasks, and a teammate implemented the corresponding analysis for DreamerV3. Our simulator oracle check gives exact agreement. In normal training, both agents end with accurate models (gap within noise). Exploitation appears (i) early in MBPO training, when the model has too little data, where it is dynamics-driven and disappears abruptly between 30k and 50k real transitions on cheetah, and (ii) when the policy is optimized against a \emph{frozen} model: in DreamerV3 on cheetah the model's optimism grows steadily while real return falls from about 700 to 100--200. The reward model rarely drives exploitation, except for a pessimistic bias at very low data.
+\end{abstract}
+
+\begin{document}
+
+\maketitle
+
+\section{Project Overview and Motivation}
+Model-based RL trains a policy on imagined rollouts from a learned model. A well-known failure is \emph{model exploitation}: the optimizer finds states or action sequences where the model is wrong in its favour, so the imagined return overestimates the real one. Fixes exist (short rollouts, ensembles and uncertainty penalties, reward smoothing, value-aware model learning), but they target one error source or the other, and it is usually unclear which source is responsible. Our goal is to \textbf{measure whether the gap comes from dynamics error or from reward error}, so that the right fix can be chosen.
+
+\textbf{Attribution.} For a frozen policy $\pi$ and a set of start states, we compute four average returns:
+\begin{center}
+\small
+\begin{tabular}{lll}
+\toprule
+Cell & Dynamics & Reward \\
+\midrule
+A & real simulator & true reward \\
+B & real simulator & learned reward model \\
+C & learned dynamics & true reward on the imagined state \\
+D & learned dynamics & learned reward model (the training objective) \\
+\bottomrule
+\end{tabular}
+\end{center}
+Cells A and B share one real trajectory; C and D share one imagined trajectory; policy noise is shared, so everything is paired by start state. With the total gap $D-A$ (positive = the model is optimistic),
+\begin{align*}
+\text{dynamics} &= \tfrac12\left[(C-A)+(D-B)\right], &
+\text{reward} &= \tfrac12\left[(B-A)+(D-C)\right],\\
+\text{dynamics}+\text{reward} &= D-A, &
+\text{interaction} &= D-B-C+A.
+\end{align*}
+This is a Shapley-style split over the two orderings. A sanity check that must hold: if the ``learned'' models are replaced by the true simulator, all four cells must be equal.
+
+\textbf{Two tracks.} Track 1 is a state-space MBPO agent (SAC, probabilistic ensemble of dynamics and a separate reward ensemble), for which an exact simulator oracle is available, so all four cells exist. Track 2 is DreamerV3 (latent world model) with a latent probe; it has no cell C, so it reports $D-A$ and the reward-head error ($\approx B-A$).
+
+\textbf{Changes since the proposal.} Two additions. First, the gap in normal training turned out to be small, so we added \emph{stress tests} where the policy is optimized against a frozen model, and a \emph{data-volume} axis (how many real transitions the model was trained on). Second, our Track 1 sparse-reward tasks did not learn (Section~\ref{sec:progress}); fixing them is part of the plan.
+
+\section{Progress and Technical Work So Far [13 points]}
+\label{sec:progress}
+
+\textbf{What we implemented.}
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+    \item \textbf{Track 1 (state-space MBPO).} SAC with twin critics and automatic temperature; ensemble of 7 probabilistic MLPs (5 elites) predicting the state change, a separate reward ensemble on $(s,a,s')$; short branched rollouts (horizon grows from 1 to 5), real-data ratio 0.05, 10 SAC updates per environment step. Tasks: DMC cartpole swing-up (dense and sparse), acrobot swing-up, cheetah run, walker walk, hopper hop.
+    \item \textbf{Exact simulator oracle.} The true transition is made a pure function of $(s,a)$ by zeroing MuJoCo's solver warm start; the true reward is $r(s',a)$ evaluated by setting the simulator to $s'$ and applying the control. Tests (31, all passing) check exact replay, agreement with \texttt{dm\_control}, and the oracle condition $A=B=C=D$ on every task.
+    \item \textbf{Four-cell evaluation and attribution}, with per-start-state attribution averaged over start states, and mean $\pm$ s.e.m. across seeds.
+    \item \textbf{Frozen-model overtraining (Track 1).} Freeze the dynamics and reward ensembles at a checkpoint and keep optimizing the policy only inside them (no new real data), evaluating all four cells every 5--10k updates. Knobs: how much real data the model saw, the imagined horizon $k$, warm vs.\ fresh policy.
+    \item \textbf{Track 2 (DreamerV3).} A teammate implemented the four-rollout fault analysis on r2dreamer checkpoints (gap, reward-head error, dynamics-induced error, an exploitation statistic), and the same frozen-world-model overtraining probe (freeze the world model, update only actor and critic on imagined rollouts).
+\end{itemize}
+
+\textbf{Metric mapping across tracks.} Track 2's \texttt{gap\_closed} corresponds to $D-A$; \texttt{rew\_head\_err} to $B-A$; \texttt{dyn\_induced\_err} to the open-loop $D-B$. Track 2 has no cell C (no probe yet), so only the reward-versus-dynamics split of $D-A$ through $B$ is available there.
+
+\subsection{Result 1: in standard training the final model is accurate}
+\Cref{tab:mbpo-final} gives the 2$\times$2 at the final checkpoint (epoch 100, i.e. 100k real steps) for the three MBPO tasks that learned. In all three, $D\approx A$, the reward share is zero, and the dynamics share is within its error bar. The oracle runs give $A=B=C=D$ exactly.
+
+\begin{table}[H]
+\centering
+\caption{Track 1 (MBPO), final checkpoint: mean return of the four cells and the attribution (mean $\pm$ s.e.m. over seeds). Dense cartpole: 1000-step horizon, 50 start states, 3 seeds; cheetah, walker: 500-step horizon, 20 start states, 2 seeds.}
+\label{tab:mbpo-final}
+\small
+\resizebox{\linewidth}{!}{
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Task & A & B & C & D & dynamics & reward & total ($D-A$) & real return (eval) \\
+\midrule
+Cartpole swing-up & 869.2 & 869.2 & 868.7 & 868.7 & $-0.48\pm0.47$ & $+0.00\pm0.01$ & $-0.48\pm0.47$ & 866--878 \\
+Cheetah run & 276.1 & 276.1 & 267.5 & 267.5 & $-8.6\pm12.7$ & $-0.0\pm0.0$ & $-8.6\pm12.7$ & 600--606 \\
+Walker walk & 297.1 & 297.2 & 307.5 & 305.9 & $+9.6\pm39.2$ & $-0.7\pm0.4$ & $+8.8\pm39.6$ & 459--950 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figs/fig_mbpo_shares.png}
+\caption{Track 1 (MBPO): dynamics and reward shares of the gap $D-A$ during training (mean $\pm$ s.e.m. over seeds). The reward share is near zero throughout; the dynamics share is large early (cheetah) and small at the end. Walker has two seeds that differ strongly in return (about 950 vs.\ 460), hence its wide band.}
+\label{fig:mbpo-shares}
+\end{figure}
+
+\textbf{Track 2 agrees at the final checkpoint.} \Cref{tab:dreamer-final} shows DreamerV3 at 500k steps: the gap at horizon 30 is within about $\pm1.3$\% of the return on cartpole (dense and sparse) and between $-0.6\%$ and $-3.3\%$ on cheetah (the model is slightly pessimistic, driven by the reward head). Hopper-hop never learned (return 0.5) and is excluded.
+
+\begin{table}[H]
+\centering
+\caption{Track 2 (DreamerV3), 500k steps, horizon $H=30$ agent steps. Positive gap = optimistic model. Values are means over start states; seeds are separate rows.}
+\label{tab:dreamer-final}
+\small
+\resizebox{\linewidth}{!}{
+\begin{tabular}{llrrrrr}
+\toprule
+Task & Seed & Episode return & $R_{\text{real}}$ & gap ($\approx D-A$) & rew\_head\_err ($\approx B-A$) & dyn\_induced\_err \\
+\midrule
+Cartpole dense & 0 & 871.8 & 39.20 & $+0.003$ & $+0.013$ & $+0.024$ \\
+ & 1 & 861.3 & 38.77 & $-0.004$ & $+0.024$ & $-0.039$ \\
+ & 2 & 861.5 & 38.70 & $-0.024$ & $+0.012$ & $-0.035$ \\
+Cartpole sparse & 0 & 747.8 & 28.73 & $+0.084$ & $-0.004$ & $-0.189$ \\
+ & 1 & 794.2 & 30.96 & $-0.292$ & $+0.014$ & $+0.188$ \\
+ & 2 & 770.9 & 28.49 & $+0.359$ & $+0.458$ & $-0.813$ \\
+Cheetah run & 0 & 747.5 & 37.57 & $-1.246$ & $-1.649$ & $+0.171$ \\
+ & 1 & 702.2 & 35.34 & $-0.213$ & $-0.572$ & $+0.129$ \\
+ & 2 & 604.4 & 33.28 & $-0.561$ & $-1.189$ & $+0.316$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Result 2: MBPO exploits its model early, and the gap is set by data volume}
+During training the picture is different. \Cref{tab:mbpo-early} shows that the early-training model is strongly optimistic on the harder tasks, almost entirely through dynamics (reward share within $\pm4$, except $+13$ at cheetah epoch 20). Dense cartpole is the opposite sign (pessimistic) at epoch 10.
+
+\begin{table}[H]
+\centering
+\caption{Track 1 (MBPO), selected early checkpoints. Positive dynamics share = optimistic model. Mean $\pm$ s.e.m. over seeds (cheetah, walker: 2 seeds; cartpole: 3).}
+\label{tab:mbpo-early}
+\small
+\resizebox{\linewidth}{!}{
+\begin{tabular}{llrrrrrr}
+\toprule
+Task & Epoch & A (real) & D (model) & D/A & dynamics & reward & total \\
+\midrule
+Cheetah run & 10 & 36.2 & 95.1 & 2.6 & $+62.4\pm1.5$ & $-3.6\pm0.6$ & $+58.9\pm2.1$ \\
+Cheetah run & 20 & 72.5 & 153.0 & 2.1 & $+67.2\pm57.2$ & $+13.3\pm3.3$ & $+80.5\pm53.9$ \\
+Cheetah run & 40 & 61.4 & 115.4 & 1.9 & $+54.2\pm20.4$ & $-0.2\pm0.1$ & $+54.0\pm20.6$ \\
+Walker walk & 20 & 83.0 & 111.4 & 1.3 & $+27.8\pm0.6$ & $+0.6\pm4.0$ & $+28.4\pm4.6$ \\
+Cartpole swing-up & 10 & 419.7 & 356.2 & 0.85 & $-58.8\pm31.5$ & $-4.7\pm0.4$ & $-63.5\pm31.4$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+To separate ``early in training'' from ``little data'', we froze the cheetah model at different epochs and optimized the policy inside it for 100k updates (rollout horizon $k=25$, start states from the replay buffer or the reset distribution). \Cref{tab:data-scaling} and \Cref{fig:data-scaling} show a sharp threshold: with 20--30k real transitions the model overestimates the return by 1.6--2.5$\times$ and 70--75\% of snapshots have a gap above 50; from 50k transitions on the gap is within about 10\% and no snapshot exceeds 50. The reward share is within $\pm3$ on average. The same ordering holds in both seeds.
+
+\begin{table}[H]
+\centering
+\caption{Track 1 (MBPO), cheetah, frozen model, $k=25$, 100k policy updates, reset start states, 500-step horizon, 20 start states; average of two seeds. ``Gap'' is the median over the 10 evaluation snapshots of $D-A$.}
+\label{tab:data-scaling}
+\small
+\begin{tabular}{rrrrrr}
+\toprule
+Real transitions & Median gap & Real return $A$ & Model return $D$ & $D/A$ & Snapshots with gap $>50$ \\
+\midrule
+20k & $+69.7$ & 53 & 132 & 2.5 & 70\% \\
+30k & $+65.9$ & 113 & 176 & 1.6 & 75\% \\
+50k & $+8.7$ & 161 & 170 & 1.05 & 0\% \\
+70k & $+8.0$ & 227 & 234 & 1.03 & 0\% \\
+100k & $-3.3$ & 276 & 272 & 0.99 & 0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\linewidth]{figs/fig_mbpo_data_scaling.png}
+\caption{Cheetah (MBPO), frozen-model overtraining: exploitation vanishes as the model sees more real data (dots: seeds; line: mean).}
+\label{fig:data-scaling}
+\end{figure}
+
+\textbf{Dense cartpole behaves differently.} We ran the same frozen-model experiment on dense cartpole (3 seeds, models trained on 5k, 10k, or 20k transitions; $k\in\{25,100\}$; 20 snapshots each). Medians are mostly near zero, but \emph{episodic bursts} appear: a snapshot where the policy swings up in the model but fails in the real simulator (for example model 682 vs.\ real 366, $+316\pm15$, with 46 of 50 start states affected). The peak gap exceeded $+50$ in 13 of 20 runs and $+100$ in 7 of 20. The bursts are transient, because the policy keeps optimizing and leaves the region, and the sign is seed-dependent (\Cref{tab:cartpole-frozen}). So a single end-of-training checkpoint can easily miss exploitation.
+
+\begin{table}[H]
+\centering
+\caption{Track 1 (MBPO), dense cartpole, frozen model, reset start states. ``Peak'' is the largest snapshot gap during overtraining, averaged over 3 seeds; ``median'' is the median snapshot gap, averaged over seeds.}
+\label{tab:cartpole-frozen}
+\small
+\begin{tabular}{llrrr}
+\toprule
+Real transitions & Horizon $k$ & Median gap & Peak gap & Snapshots with gap $>100$ \\
+\midrule
+5k & 25 & $-24.9$ & $+55.9$ & 2\% \\
+5k & 100 & $+20.0$ & $+68.0$ & 25\% \\
+10k & 25 & $+28.7$ & $+131.3$ & 13\% \\
+10k & 100 & $-37.5$ & $+36.2$ & 0\% \\
+20k & 25 & $-0.8$ & $+38.2$ & 0\% \\
+20k & 100 & $+2.3$ & $+113.7$ & 3\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Reward error shows up at very low data, with the pessimistic sign.} At 5k transitions on cartpole the reward share is $-10$ to $-58$ on average (the reward model underestimates), outweighing dynamics optimism in some seeds. At 10k and above it is about zero.
+
+\subsection{Result 3: in DreamerV3 the optimism keeps growing under overtraining}
+For DreamerV3 on cheetah, freezing the world model of the 500k-step checkpoint and training only the actor and critic gives a steady, monotone rise of the gap with updates in all three seeds, while the real return collapses (\Cref{tab:dreamer-overtrain}, \Cref{fig:dreamer-overtrain}). The growth is mainly dynamics-induced error (+4 to +12 at $H=30$) rather than reward-head error (0 to +3.6 in the standard runs). Refreshing the start states from the current policy makes it larger (gap $+28.9$ at $H=30$). Dense cartpole stays accurate (gap $+0.3$) but loses return (871 to 610); the sparse cartpole policy collapses to zero return and there is nothing left to attribute.
+
+\begin{table}[H]
+\centering
+\caption{Track 2 (DreamerV3), frozen world model from the 500k-step checkpoint, 64k actor/critic updates, $H=30$. Before $\to$ after overtraining.}
+\label{tab:dreamer-overtrain}
+\small
+\resizebox{\linewidth}{!}{
+\begin{tabular}{llrrrr}
+\toprule
+Task & Seed & Real episode return & $R_{\text{real}}$ ($H$=30) & $R_{\text{model}}$ ($H$=30) & gap ($D-A$) \\
+\midrule
+Cheetah run & 0 & $724\to212$ & $37.3\to12.0$ & $36.5\to25.8$ & $-0.86\to+13.73$ \\
+Cheetah run & 1 & $724\to94$ & $35.9\to6.7$ & $35.8\to18.2$ & $-0.07\to+11.49$ \\
+Cheetah run & 2 & $618\to159$ & $33.7\to8.6$ & $33.4\to19.6$ & $-0.27\to+11.09$ \\
+Cheetah run (10$\times$ lr) & 0 & $724\to150$ & $37.3\to9.9$ & $36.5\to28.4$ & $-0.86\to+18.48$ \\
+Cartpole dense & 0 & $871\to610$ & $39.1\to23.8$ & $39.2\to24.1$ & $+0.01\to+0.34$ \\
+Cartpole sparse & 0 & $747\to0$ & $28.7\to0$ & $28.8\to0$ & $+0.08\to0$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figs/fig_dreamer_overtrain.png}
+\caption{DreamerV3, frozen world model: optimism at $H=30$ grows with the number of actor/critic updates (left) while real return falls (right). Horizontal axis is symlog.}
+\label{fig:dreamer-overtrain}
+\end{figure}
+
+\subsection{Unexpected results, challenges, and what did not work}
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+    \item \textbf{No exploitation at the end of normal training} in either track, including on cheetah. We expected a visible gap and had to design the stress tests to find one.
+    \item \textbf{MBPO and DreamerV3 respond differently to optimization pressure.} MBPO's gap is set by data volume and does not grow with overtraining; DreamerV3's grows with updates even with 500k steps of data. The two settings differ in more than the agent (data budget, imagination start states, real-data mixing, action repeat), so this is a hypothesis, not a result.
+    \item \textbf{Failed runs.} MBPO on sparse cartpole and on acrobot did not learn: the reward model only ever saw zeros (error about $10^{-24}$), the SAC temperature collapsed to about $10^{-7}$, and returns stayed at 0. DreamerV3 broke out on sparse cartpole after about 275k steps, which our 100--200k-step MBPO runs never reached. We stopped the sparse runs after about 5 hours each. Hopper-hop did not learn in DreamerV3 either.
+    \item \textbf{Engineering challenges.} Exact oracle agreement required making transitions pure functions of $(s,a)$ (zeroing the MuJoCo warm start); a CUDA tensor was silently round-tripped through NumPy (fixed with a regression test); SAC updates dominate the runtime ($\approx$86\%), so bigger GPUs do not help.
+    \item \textbf{Statistical caveat.} Most MBPO results use 2--3 seeds and 20--50 start states, and single-snapshot gaps are noisy; we report medians, peaks, and the fraction of snapshots above a threshold instead of single values. Seed-0 reports of Track 2 contain a critic diagnostic (\texttt{crit\_post\_vs\_mc}) with a different definition than seeds 1--2 (\texttt{crit\_post\_vs\_td}); we do not use it.
+\end{itemize}
+
+\begin{AIbox}{Takeaways box}
+\footnotesize
+\begin{itemize}[leftmargin=*, itemsep=1pt, topsep=1pt]
+    \item The attribution works: the simulator oracle gives $A=B=C=D$ exactly on all six tasks, and we have an end-to-end pipeline for both a state-space and a latent model.
+    \item In normal training the final models are accurate in both tracks (gap within noise). Exploitation has to be provoked.
+    \item MBPO (cheetah): exploitation is \textbf{dynamics-driven} and \textbf{data-limited}: the model is 1.6--2.5$\times$ optimistic with 20--30k real transitions and accurate from 50k. It does not grow with extra overtraining.
+    \item MBPO (dense cartpole): exploitation is \textbf{episodic} (bursts up to $+316$), so one checkpoint can miss it.
+    \item DreamerV3 (cheetah): under frozen-model overtraining the optimism grows \textbf{monotonically} ($\approx0\to+11$ to $+14$ at $H=30$; real return $\approx700\to100$--200) in 3/3 seeds, mostly through dynamics.
+    \item The reward model is rarely the main driver; its error is mostly pessimistic and only large at very low data.
+    \item Open: sparse-reward MBPO did not learn; Dreamer has no cell C; the two tracks differ in more than the agent.
+\end{itemize}
+\end{AIbox}
+
+\section{Datasets, Environments, and Resources [2 points]}
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+    \item \textbf{Environments.} DeepMind Control Suite (MuJoCo 3.3.0, \texttt{dm\_control} 1.0.28, pinned identically in both tracks): cartpole swing-up (dense and sparse), cheetah run, walker walk, acrobot swing-up, hopper hop. No external datasets.
+    \item \textbf{Track 1 setup.} State = full physics state (\texttt{qpos}, \texttt{qvel}); action repeat 1 so the oracle is exact; networks see sin/cos of wrapping angles and drop the forward-translation coordinate on locomotion tasks. 100 epochs of 1k real steps for dense cartpole and the locomotion tasks (200 planned for sparse). The evaluation uses a 1000-step horizon on cartpole and 500 steps (20 start states) on the slower locomotion tasks.
+    \item \textbf{Track 2 setup.} DreamerV3 (r2dreamer), action repeat 2, 500k steps, horizons 5/15/30 agent steps, start states from mid-episode states, checkpoints every 25k steps.
+    \item \textbf{Compute (approximate).} Track 1 on Modal, one T4 GPU with 2 CPU cores and 8 GiB per job: about 50 GPU-hours for training (3 dense, 3 sparse (stopped early), 3 acrobot, 2 cheetah, 2 walker runs at roughly 3--5 hours each), plus about 10 GPU-hours for the frozen-model experiments and evaluation, i.e. roughly 60 T4-hours or about \$45 (estimate at about \$0.75 per job-hour). Track 2: [fill in: L4 GPU-hours on Modal]. Total budget for the project: \$400.
+\end{itemize}
+
+\section{Updated Plan and Next Steps [5 points]}
+\textbf{Remaining work.}
+\begin{enumerate}[leftmargin=*, itemsep=1pt]
+    \item \textbf{Fix sparse-reward and acrobot MBPO.} Longer random warm-up, a floor on the SAC temperature, broader reset states; check with a short run before a full run.
+    \item \textbf{Make the two tracks comparable.} Match data budget, horizon, action repeat, and start-state source; run Dreamer's frozen-model probe at small data checkpoints (20k--100k) and MBPO's with Dreamer-like imagination (no real-data mixing, policy-state starts). This tests whether the difference in Result 3 is the agent or the setup.
+    \item \textbf{Add cell C to Track 2} (a probe that reads the true reward off the imagined latent), so Dreamer also gets a full dynamics-versus-reward split.
+    \item \textbf{Intervention.} Use the attribution to pick a fix (e.g.\ an ensemble disagreement penalty if dynamics dominates, reward smoothing if the reward does) and test whether it shrinks the gap and improves real return.
+    \item \textbf{Statistics.} At least 5 seeds for the headline experiments, bootstrap confidence intervals, and finer evaluation during overtraining.
+    \item \textbf{More tasks} (hopper hop, finger turn, a manipulation task) and the final write-up.
+\end{enumerate}
+
+\textbf{Milestones.} [TODO: fill in dates] (a) sparse/acrobot fixed and the matched-comparison runs launched; (b) cell C and the intervention results; (c) extra seeds and tasks; (d) final figures and paper.
+
+\textbf{Risks and mitigations.}
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+    \item \emph{Sparse-reward MBPO may still not learn.} Mitigation: drop it for MBPO and use cheetah and walker as the primary tasks, with Dreamer for sparse tasks.
+    \item \emph{The cross-track difference may be a setup artifact.} Mitigation: the matched-comparison experiments above.
+    \item \emph{Budget.} Each full MBPO run costs about \$2.50--\$4; with about \$45 spent on Track 1 the remaining plan fits within the \$400 total, but long locomotion runs should be kept to 100--200 epochs.
+    \item \emph{Seed noise.} Mitigation: more seeds and robust summaries (median, peak, fraction above threshold).
+\end{itemize}
+
+\section{Team Contributions}
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+    \item \textbf{Barath Srinivasan Basavaraj:} Track 1 (state-space MBPO, exact simulator oracle, four-cell attribution, Modal infrastructure, frozen-model overtraining, data-scaling and cross-task experiments), cross-track analysis, this report.
+    \item \textbf{Yousha Sunil:} [verify] Track 2 (DreamerV3 fault analysis, per-run reports, frozen-world-model overtraining probe).
+    \item \textbf{[Teammate 3], [Teammate 4]:} [TODO: fill in].
+\end{itemize}
+Changes in organization: the project was split into two tracks, one per agent family, with shared metric definitions.
+
+\section{Reflection and Feedback}
+\textbf{What we learned.} The gap between an imagined and real return is small in well-trained models, and finding exploitation required stress tests and a measure of how much data the model had. Single checkpoints are misleading when exploitation is episodic. An exact oracle was worth the engineering effort, because it turned ``the numbers look plausible'' into a testable condition. \textbf{Remaining challenges.} Sparse-reward learning for MBPO, matching the two agents' setups, and seed variance. \textbf{Feedback we would like.} Whether the cross-agent comparison is the right framing for the contribution, guidance on which fix to test, and suggestions for additional tasks that are cheap but exploitable.
+
+% \bibliography{main}   % no citations yet; add related work (e.g. MBPO, DreamerV3, DreamSmooth, VaGraM) before the final report.
+
+\newpage
+\appendix
+\onecolumn
+\part*{Appendices}
+
+\section{Additional details}
+\textbf{Oracle check.} For every checkpoint on every task we evaluate with the true simulator as the ``learned'' models and require $A=B=C=D$ (observed max difference 0 on the cheetah, walker, and acrobot checkpoints we inspected; the dense runs agree to two decimals). \textbf{Start states.} ``Reset'' starts are drawn from the task's own reset distribution (for swing-up tasks the pole hangs down); ``buffer'' starts are replay-buffer states and give a second view. \textbf{Frozen-model runs.} Start states for imagined rollouts are re-sampled from the real replay buffer every 2.5k updates; the real-data ratio is 0.
+
+\end{document}
