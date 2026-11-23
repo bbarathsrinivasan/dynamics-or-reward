@@ -12,6 +12,10 @@
     modal run modal_run.py --mode eval               # (re)evaluate every run already on the volume, then attribute
     modal run modal_run.py --mode attribute          # just rebuild the plots/CSV from existing eval JSONs
 
+    # frozen-model overtraining (results in the volume under overtrain/<run>_e<epoch>_k<k>_<tag>)
+    modal run --detach modal_run.py --mode overtrain --no-wait --ot-runs cheetah_s0,cheetah_s1 --ot-epochs 20,100 --ot-ks 25 \
+        --ot-tag polbank_r5k --extra "--start_bank policy --bank_refresh 5000 --start_sources reset,buffer,bank --n_starts 20 --horizon 500"
+
     modal app list                                   # status of running/finished apps (or modal.com -> Apps)
     modal app logs <app-id>                          # live logs from any machine; modal app stop <app-id> to cancel
     modal volume get dor-runs results ./results      # attribution_*.png + attribution_summary.csv
@@ -119,10 +123,11 @@ def eval_run(name: str, n_starts: int = 50, horizon: int = 1000):
 
 
 @app.function(image=image, gpu=None if GPU.lower() == "none" else GPU, cpu=CPU, memory=8192, timeout=6 * 3600, volumes={VOL_PATH: vol})
-def overtrain_job(run: str, epoch: int, k: int, updates: int = 100000, extra: str = ""):
+def overtrain_job(run: str, epoch: int, k: int, updates: int = 100000, extra: str = "", tag: str = ""):
     """Freeze the models of runs/<run>/ckpt_<epoch>, keep training the policy inside them, evaluate the 4 cells along the way."""
     vol.reload()
-    out = f"{VOL_PATH}/overtrain/{run}_e{epoch}_k{k}" + ("_" + extra.replace("--", "").replace(" ", "") if extra else "")
+    suffix = tag or (extra.replace("--", "").replace(" ", "") if extra else "")
+    out = f"{VOL_PATH}/overtrain/{run}_e{epoch}_k{k}" + ("_" + suffix if suffix else "")
     cmd = [sys.executable, "scripts/overtrain.py", f"{VOL_PATH}/runs/{run}", "--epoch", str(epoch), "--k", str(k),
            "--updates", str(updates), "--out_dir", out]
     sh(cmd + extra.split(), commit_every=COMMIT_EVERY_S)
@@ -141,7 +146,7 @@ def attribute():
 @app.local_entrypoint()
 def main(mode: str = "full", epochs: int = 100, sparse_epochs: int = 200, seeds: int = 3, tasks: str = "dense,sparse",
          extra: str = "", n_starts: int = 50, horizon: int = 1000, wait: bool = True,
-         ot_runs: str = "dense_s0", ot_epochs: str = "10,20", ot_ks: str = "5,25,100", ot_updates: int = 100000):
+         ot_runs: str = "dense_s0", ot_epochs: str = "10,20", ot_ks: str = "5,25,100", ot_updates: int = 100000, ot_tag: str = ""):
     by_tag = {v: k for k, v in TAG.items()}
     if mode == "check":
         print(check.remote())
@@ -157,7 +162,7 @@ def main(mode: str = "full", epochs: int = 100, sparse_epochs: int = 200, seeds:
         attribute.remote()
         return
     if mode == "overtrain":
-        jobs = [(r, int(e), int(k), ot_updates, extra) for r in ot_runs.split(",") for e in ot_epochs.split(",") for k in ot_ks.split(",")]
+        jobs = [(r, int(e), int(k), ot_updates, extra, ot_tag) for r in ot_runs.split(",") for e in ot_epochs.split(",") for k in ot_ks.split(",")]
         print(f"launching {len(jobs)} overtrain job(s):", [j[:3] for j in jobs])
         if not wait:
             print("submitted:", [c.object_id for c in [overtrain_job.spawn(*j) for j in jobs]])

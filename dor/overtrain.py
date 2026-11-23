@@ -5,6 +5,14 @@ training the policy purely inside them (no new real data). Every `eval_every` SA
 the output is a curve: how the gap D - A, and its dynamics / reward split, grow with policy optimisation against a fixed
 model. Knobs: which checkpoint (how much real data the model saw), rollout horizon k, real-data ratio, fresh vs warm policy.
 
+Where imagined rollouts start (start_bank):
+  "buffer"  MBPO default: real replay-buffer states of the checkpoint (mostly visited by older policies).
+  "policy"  Dreamer-style: a bank of states visited by the policy itself in the real simulator (bank_eps episodes of
+            bank_len steps, stochastic policy). With bank_refresh > 0 the bank is re-collected from the CURRENT policy every
+            bank_refresh updates (Dreamer's refresh_every). Only states are taken from these episodes; no real transition
+            ever enters the SAC batch unless real_ratio > 0.
+Evaluation start states: "reset", "buffer" and "bank" (the current bank).
+
 Output (run dir): config.json, metrics.csv, eval/upd_<n>_<source>.json (schema of dor/evaluate.py + extras).
 """
 import csv
@@ -19,13 +27,30 @@ import torch
 from dor.buffers import ReplayBuffer
 from dor.env import StateEnv
 from dor.evaluate import get_start_states, run_cells, summarize
+from dor import features as FT
 from dor.features import featurize
 from dor.mbpo import branched_rollouts, build, load_checkpoint
 from dor.oracle import LearnedDynamics, LearnedReward
 
 
+@torch.no_grad()
+def collect_policy_states(task, actor, n_eps, ep_len, seed):
+    """States visited by the (stochastic) policy in the real simulator: (n_eps * ep_len, state_dim), plus mean return."""
+    envs = [StateEnv(task, seed=seed + i, episode_len=ep_len) for i in range(n_eps)]
+    S = np.stack([e.reset() for e in envs])
+    out, ret = [], np.zeros(n_eps)
+    for _ in range(ep_len):
+        out.append(S.copy())
+        A = actor.act(S)
+        steps = [e.step(a) for e, a in zip(envs, A)]
+        S = np.stack([st[0] for st in steps])
+        ret += np.array([st[1] for st in steps])
+    return np.concatenate(out), float(ret.mean())
+
+
 def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, refresh_every=2_500, rollout_batch=10_000,
-              real_ratio=0.0, fresh=False, n_starts=50, horizon=1000, start_sources=("reset", "buffer"), seed=0, device="auto"):
+              real_ratio=0.0, fresh=False, n_starts=50, horizon=1000, start_sources=("reset", "buffer"), seed=0, device="auto",
+              start_bank="buffer", bank_refresh=0, bank_eps=10, bank_len=1000):
     device = torch.device("cuda" if device == "auto" and torch.cuda.is_available() else ("cpu" if device == "auto" else device))
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -40,22 +65,38 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
     model_buf = ReplayBuffer(rollout_batch * k, device)
     true_env = StateEnv(cfg.task, seed=cfg.seed + 5000, episode_len=1000)
     ldyn, lrew = LearnedDynamics(dyn, device), LearnedReward(rew, device)
+    assert start_bank in ("buffer", "policy"), start_bank
+    bank = {"S": None, "ret": float("nan"), "buf": None, "n": 0}
+
+    def refresh_bank():
+        S, r = collect_policy_states(cfg.task, sac.actor, bank_eps, min(bank_len, 1000), seed + 10_000 * (bank["n"] + 1))
+        buf = ReplayBuffer(len(S), device)
+        Z = np.zeros((len(S), FT.ACT_DIM))
+        buf.add(S, Z, np.zeros(len(S)), S)
+        bank.update(S=S, ret=r, buf=buf, n=bank["n"] + 1)
+
+    if start_bank == "policy" or "bank" in start_sources:
+        refresh_bank()
 
     os.makedirs(os.path.join(out_dir, "eval"), exist_ok=True)
     info = dict(run_dir=run_dir, epoch=epoch, k=k, updates=updates, real_ratio=real_ratio, fresh=fresh, n_real_transitions=int(env_buf.n),
-                rollout_batch=rollout_batch, refresh_every=refresh_every, task=cfg.task, ckpt_seed=cfg.seed)
+                rollout_batch=rollout_batch, refresh_every=refresh_every, task=cfg.task, ckpt_seed=cfg.seed,
+                start_bank=start_bank, bank_refresh=bank_refresh, bank_eps=bank_eps, bank_len=bank_len, start_sources=list(start_sources))
     with open(os.path.join(out_dir, "config.json"), "w") as f:
         json.dump(info, f, indent=2)
     csv_path = os.path.join(out_dir, "metrics.csv")
-    cols = ["updates", "q_loss", "alpha", "imag_reward_mean", "imag_state_absmax", "minutes"] + [f"{c}_{s}" for s in start_sources for c in ("A", "B", "C", "D", "dynamics", "reward", "total")]
+    cols = ["updates", "q_loss", "alpha", "imag_reward_mean", "imag_state_absmax", "minutes", "bank_return", "bank_refreshes"] + [f"{c}_{s}" for s in start_sources for c in ("A", "B", "C", "D", "dynamics", "reward", "total")]
     with open(csv_path, "w", newline="") as f:
         csv.writer(f).writerow(cols)
 
     def evaluate(u, q_loss, alpha, stats):
-        row = [u, q_loss, alpha, stats[0], stats[1], (time.time() - t0) / 60]
+        row = [u, q_loss, alpha, stats[0], stats[1], (time.time() - t0) / 60, bank["ret"], bank["n"]]
         line = f"upd {u:7d} "
         for src in start_sources:
-            starts = get_start_states(cfg.task, n_starts, 0, src, run_dir, epoch)
+            if src == "bank":
+                starts = bank["S"][np.random.default_rng(0).choice(len(bank["S"]), size=n_starts, replace=False)]
+            else:
+                starts = get_start_states(cfg.task, n_starts, 0, src, run_dir, epoch)
             cells = run_cells(sac.actor, ldyn, lrew, true_env, starts, horizon, 1.0, 0, False)
             res = {"track": "state", "task": cfg.task, "seed": cfg.seed, "epoch": u, "env_steps": meta["env_steps"], "horizon": horizon, "gamma": 1.0,
                    "n_starts": n_starts, "oracle": False, "start_source": src, "ckpt_epoch": epoch, "k": k, "updates": u, "cells": {c: v.tolist() for c, v in cells.items()}}
@@ -73,9 +114,11 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
     evaluate(0, q_loss, alpha, stats)
     n_real = int(cfg.batch_size * real_ratio)
     for u in range(1, updates + 1):
+        if bank_refresh and u > 1 and (u - 1) % bank_refresh == 0:
+            refresh_bank()
         if (u - 1) % refresh_every == 0:
             model_buf.n, model_buf.ptr = 0, 0
-            branched_rollouts(cfg, sac, dyn, rew, env_buf, model_buf, k)
+            branched_rollouts(cfg, sac, dyn, rew, env_buf if start_bank == "buffer" else bank["buf"], model_buf, k)
             Sm, _, Rm, _ = model_buf.all()
             stats = (float(Rm.mean()), float(Sm.abs().max()))
         Sm, Am, Rm, S2m = model_buf.sample(cfg.batch_size - n_real)

@@ -1,6 +1,8 @@
 """Freeze the models of one checkpoint and keep optimising the policy inside them.
 
   python scripts/overtrain.py runs/dense_s0 --epoch 10 --k 25 --updates 100000 --out_dir runs/overtrain/dense_s0_e10_k25
+  # Dreamer-style imagination: start from states the current policy visits (bank refreshed every 5k updates)
+  python scripts/overtrain.py runs/cheetah_s0 --epoch 20 --k 25 --start_bank policy --bank_refresh 5000 --start_sources reset,buffer,bank ...
 """
 import argparse
 import os
@@ -25,7 +27,12 @@ p.add_argument("--n_starts", type=int, default=50)
 p.add_argument("--horizon", type=int, default=1000)
 p.add_argument("--start_sources", default="reset,buffer")
 p.add_argument("--seed", type=int, default=0)
+p.add_argument("--start_bank", choices=["buffer", "policy"], default="buffer", help="where imagined rollouts start (see dor/overtrain.py)")
+p.add_argument("--bank_refresh", type=int, default=0, help="re-collect the policy-state bank every N updates (0 = fixed bank)")
+p.add_argument("--bank_eps", type=int, default=10)
+p.add_argument("--bank_len", type=int, default=1000)
 p.add_argument("--device", default="auto")
 a = p.parse_args()
 overtrain(a.run_dir, a.epoch, a.out_dir, a.k, a.updates, a.eval_every, a.refresh_every, a.rollout_batch, a.real_ratio, a.fresh,
-          a.n_starts, a.horizon, tuple(a.start_sources.split(",")), a.seed, a.device)
+          a.n_starts, a.horizon, tuple(a.start_sources.split(",")), a.seed, a.device,
+          a.start_bank, a.bank_refresh, a.bank_eps, a.bank_len)
