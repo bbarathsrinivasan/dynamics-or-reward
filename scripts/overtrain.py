@@ -31,8 +31,11 @@ p.add_argument("--start_bank", choices=["buffer", "policy"], default="buffer", h
 p.add_argument("--bank_refresh", type=int, default=0, help="re-collect the policy-state bank every N updates (0 = fixed bank)")
 p.add_argument("--bank_eps", type=int, default=10)
 p.add_argument("--bank_len", type=int, default=1000)
+p.add_argument("--dyn_elites", type=int, default=0, help="1 = train/evaluate against a single dynamics member (0 = full elite set)")
+p.add_argument("--rew_elites", type=int, default=0, help="1 = single reward-model member (0 = full elite set)")
+p.add_argument("--elite_rank", type=int, default=0, help="which elite when *_elites=1 (0 = best held-out error)")
 p.add_argument("--device", default="auto")
 a = p.parse_args()
 overtrain(a.run_dir, a.epoch, a.out_dir, a.k, a.updates, a.eval_every, a.refresh_every, a.rollout_batch, a.real_ratio, a.fresh,
           a.n_starts, a.horizon, tuple(a.start_sources.split(",")), a.seed, a.device,
-          a.start_bank, a.bank_refresh, a.bank_eps, a.bank_len)
+          a.start_bank, a.bank_refresh, a.bank_eps, a.bank_len, a.dyn_elites, a.rew_elites, a.elite_rank)

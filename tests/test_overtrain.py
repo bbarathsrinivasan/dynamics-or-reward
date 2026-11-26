@@ -38,3 +38,21 @@ def test_overtrain_runs(tiny_run, tmp_path, bank, refresh):
     for r in rows:
         for c in "ABCD":
             assert np.isfinite(float(r[f"{c}_bank"]))
+
+
+def test_single_member_restricts_sampling(tiny_run, tmp_path):
+    """With dyn_elites=rew_elites=1 every imagined step uses the same member, so imagined rollouts are deterministic given noise."""
+    import json
+    import torch
+    from dor.mbpo import load_checkpoint
+    from dor.overtrain import restrict_elites
+    d, _ = tiny_run
+    _, _, dyn, rew, _ = load_checkpoint(os.path.join(d, "ckpt_0001.pt"))
+    best = int(dyn.net.elites[0])
+    assert restrict_elites(dyn.net, 1, 0) == [best] and dyn.net.n_elites == 1
+    assert set(dyn.net.pick_elites(50).tolist()) == {best}
+    out = str(tmp_path / "ot1")
+    overtrain(d, 1, out, k=2, updates=20, eval_every=20, refresh_every=10, rollout_batch=100, n_starts=3, horizon=10,
+              start_sources=("reset",), device="cpu", dyn_elites=1, rew_elites=1)
+    cfg = json.load(open(os.path.join(out, "config.json")))
+    assert len(cfg["dyn_members"]) == 1 and len(cfg["rew_members"]) == 1

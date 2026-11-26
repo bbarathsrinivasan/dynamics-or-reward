@@ -13,6 +13,11 @@ Where imagined rollouts start (start_bank):
             ever enters the SAC batch unless real_ratio > 0.
 Evaluation start states: "reset", "buffer" and "bank" (the current bank).
 
+Ensemble ablation (dyn_elites / rew_elites): MBPO samples a random elite member per imagined step, which averages out any
+one member's errors. Setting dyn_elites=1 (and/or rew_elites=1) makes the policy train AND be evaluated against a single
+member (the elite of rank elite_rank, 0 = lowest held-out error), like Dreamer's single world model. 0 = keep the
+checkpoint's ensemble.
+
 Output (run dir): config.json, metrics.csv, eval/upd_<n>_<source>.json (schema of dor/evaluate.py + extras).
 """
 import csv
@@ -33,6 +38,18 @@ from dor.mbpo import branched_rollouts, build, load_checkpoint
 from dor.oracle import LearnedDynamics, LearnedReward
 
 
+def restrict_elites(net, k, rank=0):
+    """Use only k elites of a fitted ProbEnsemble (k=1: the elite of the given rank). Elites are stored best-first."""
+    if not k:
+        return [int(i) for i in net.elites]
+    if k == 1:
+        net.elites = net.elites[rank:rank + 1].clone()
+    else:
+        net.elites = net.elites[:k].clone()
+    net.n_elites = len(net.elites)
+    return [int(i) for i in net.elites]
+
+
 @torch.no_grad()
 def collect_policy_states(task, actor, n_eps, ep_len, seed):
     """States visited by the (stochastic) policy in the real simulator: (n_eps * ep_len, state_dim), plus mean return."""
@@ -50,7 +67,7 @@ def collect_policy_states(task, actor, n_eps, ep_len, seed):
 
 def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, refresh_every=2_500, rollout_batch=10_000,
               real_ratio=0.0, fresh=False, n_starts=50, horizon=1000, start_sources=("reset", "buffer"), seed=0, device="auto",
-              start_bank="buffer", bank_refresh=0, bank_eps=10, bank_len=1000):
+              start_bank="buffer", bank_refresh=0, bank_eps=10, bank_len=1000, dyn_elites=0, rew_elites=0, elite_rank=0):
     device = torch.device("cuda" if device == "auto" and torch.cuda.is_available() else ("cpu" if device == "auto" else device))
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -59,6 +76,8 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
     if fresh:  # new policy/critics: "what does a policy trained from scratch in this frozen model do?"
         sac = build(cfg, device)[0]
     cfg = dataclasses.replace(cfg, rollout_batch=rollout_batch)
+    dyn_members = restrict_elites(dyn.net, dyn_elites, elite_rank)
+    rew_members = restrict_elites(rew.net, rew_elites, elite_rank)
     d = ReplayBuffer.load_arrays(os.path.join(run_dir, f"buffer_{epoch:04d}.npz"))
     env_buf = ReplayBuffer(len(d["S"]), device)
     env_buf.add(d["S"], d["A"], d["R"], d["S2"])
@@ -81,7 +100,8 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
     os.makedirs(os.path.join(out_dir, "eval"), exist_ok=True)
     info = dict(run_dir=run_dir, epoch=epoch, k=k, updates=updates, real_ratio=real_ratio, fresh=fresh, n_real_transitions=int(env_buf.n),
                 rollout_batch=rollout_batch, refresh_every=refresh_every, task=cfg.task, ckpt_seed=cfg.seed,
-                start_bank=start_bank, bank_refresh=bank_refresh, bank_eps=bank_eps, bank_len=bank_len, start_sources=list(start_sources))
+                start_bank=start_bank, bank_refresh=bank_refresh, bank_eps=bank_eps, bank_len=bank_len, start_sources=list(start_sources),
+                dyn_elites=dyn_elites, rew_elites=rew_elites, elite_rank=elite_rank, dyn_members=dyn_members, rew_members=rew_members)
     with open(os.path.join(out_dir, "config.json"), "w") as f:
         json.dump(info, f, indent=2)
     csv_path = os.path.join(out_dir, "metrics.csv")
