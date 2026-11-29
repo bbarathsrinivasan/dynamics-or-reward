@@ -144,7 +144,7 @@ def attribute():
 
 
 @app.local_entrypoint()
-def main(mode: str = "full", epochs: int = 100, sparse_epochs: int = 200, seeds: int = 3, tasks: str = "dense,sparse",
+def main(mode: str = "full", epochs: int = 100, sparse_epochs: int = 200, seeds: int = 3, seed_start: int = 0, tasks: str = "dense,sparse",
          extra: str = "", n_starts: int = 50, horizon: int = 1000, wait: bool = True,
          ot_runs: str = "dense_s0", ot_epochs: str = "10,20", ot_ks: str = "5,25,100", ot_updates: int = 100000, ot_tag: str = ""):
     by_tag = {v: k for k, v in TAG.items()}
@@ -177,7 +177,7 @@ def main(mode: str = "full", epochs: int = 100, sparse_epochs: int = 200, seeds:
         if bad:
             raise SystemExit(f"--tasks entries must be from {sorted(by_tag)}, got {bad}")
         jobs = [(by_tag[t], s, sparse_epochs if t == "sparse" else epochs, extra, n_starts, horizon)
-                for t in tasks.split(",") for s in range(seeds)]
+                for t in tasks.split(",") for s in range(seed_start, seed_start + seeds)]
     else:
         raise SystemExit("--mode must be check | smoke | full | eval | attribute | overtrain")
     print(f"launching {len(jobs)} job(s):", [(TAG[j[0]], j[1], j[2]) for j in jobs])

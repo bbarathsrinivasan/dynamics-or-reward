@@ -34,8 +34,13 @@ p.add_argument("--bank_len", type=int, default=1000)
 p.add_argument("--dyn_elites", type=int, default=0, help="1 = train/evaluate against a single dynamics member (0 = full elite set)")
 p.add_argument("--rew_elites", type=int, default=0, help="1 = single reward-model member (0 = full elite set)")
 p.add_argument("--elite_rank", type=int, default=0, help="which elite when *_elites=1 (0 = best held-out error)")
+p.add_argument("--dyn_penalty", type=float, default=0.0, help="fix A2: subtract lambda * dynamics-ensemble disagreement from imagined rewards")
+p.add_argument("--rew_penalty", type=float, default=0.0, help="fix B1: subtract lambda * reward-ensemble disagreement from imagined rewards")
+p.add_argument("--trunc_udyn", type=float, default=0.0, help="fix A3: stop imagined rollouts once dynamics disagreement exceeds this (0 = off)")
+p.add_argument("--det_horizon", type=int, default=200, help="steps of imagined rollout used to log the disagreement detector")
 p.add_argument("--device", default="auto")
 a = p.parse_args()
 overtrain(a.run_dir, a.epoch, a.out_dir, a.k, a.updates, a.eval_every, a.refresh_every, a.rollout_batch, a.real_ratio, a.fresh,
           a.n_starts, a.horizon, tuple(a.start_sources.split(",")), a.seed, a.device,
-          a.start_bank, a.bank_refresh, a.bank_eps, a.bank_len, a.dyn_elites, a.rew_elites, a.elite_rank)
+          a.start_bank, a.bank_refresh, a.bank_eps, a.bank_len, a.dyn_elites, a.rew_elites, a.elite_rank,
+          a.dyn_penalty, a.rew_penalty, a.trunc_udyn, a.det_horizon)

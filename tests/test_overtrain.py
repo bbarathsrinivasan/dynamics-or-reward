@@ -56,3 +56,30 @@ def test_single_member_restricts_sampling(tiny_run, tmp_path):
               start_sources=("reset",), device="cpu", dyn_elites=1, rew_elites=1)
     cfg = json.load(open(os.path.join(out, "config.json")))
     assert len(cfg["dyn_members"]) == 1 and len(cfg["rew_members"]) == 1
+
+
+def test_fixes_and_detector(tiny_run, tmp_path):
+    """Penalties and truncation run, log rollout and detector statistics, and fixes off reproduce the plain rollout path."""
+    import torch
+    from dor.mbpo import branched_rollouts, load_checkpoint
+    from dor.buffers import ReplayBuffer
+    from dor.overtrain import penalized_rollouts
+    d, _ = tiny_run
+    cfg, sac, dyn, rew, _ = load_checkpoint(os.path.join(d, "ckpt_0001.pt"))
+    cfg.rollout_batch = 50
+    buf = ReplayBuffer(500, "cpu")
+    buf.add(np.random.randn(100, 18), np.random.uniform(-1, 1, (100, 6)), np.zeros(100), np.random.randn(100, 18))
+    idx = dyn.net.elites.clone(), rew.net.elites.clone()
+    a, b = ReplayBuffer(500, "cpu"), ReplayBuffer(500, "cpu")
+    torch.manual_seed(0); branched_rollouts(cfg, sac, dyn, rew, buf, a, 3)
+    torch.manual_seed(0); st = penalized_rollouts(cfg, sac, dyn, rew, buf, b, 3, *idx)
+    assert a.n == b.n and torch.allclose(a.R[:a.n], b.R[:b.n]) and torch.allclose(a.S2[:a.n], b.S2[:b.n])
+    assert st["u_dyn"] > 0 and st["u_rew"] >= 0 and st["trunc_frac"] == 0
+    c = ReplayBuffer(500, "cpu")
+    torch.manual_seed(0); st2 = penalized_rollouts(cfg, sac, dyn, rew, buf, c, 3, *idx, dyn_penalty=1.0, rew_penalty=1.0, trunc_udyn=1e-9)
+    assert st2["trunc_frac"] > 0.99 and c.n == 0
+    out = str(tmp_path / "otfix")
+    overtrain(d, 1, out, k=2, updates=20, eval_every=20, refresh_every=10, rollout_batch=100, n_starts=3, horizon=10,
+              start_sources=("reset", "buffer"), device="cpu", dyn_elites=1, dyn_penalty=0.5, rew_penalty=0.5, trunc_udyn=5.0)
+    rows = list(csv.DictReader(open(os.path.join(out, "metrics.csv"))))
+    assert float(rows[-1]["roll_udyn"]) > 0 and float(rows[-1]["dis_dyn_reset"]) > 0 and np.isfinite(float(rows[-1]["dis_rew_buffer"]))

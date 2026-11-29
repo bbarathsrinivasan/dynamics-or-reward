@@ -18,6 +18,15 @@ one member's errors. Setting dyn_elites=1 (and/or rew_elites=1) makes the policy
 member (the elite of rank elite_rank, 0 = lowest held-out error), like Dreamer's single world model. 0 = keep the
 checkpoint's ensemble.
 
+Fixes (applied to the imagined rewards the policy trains on; disagreement is always measured with the checkpoint's FULL
+elite set, even when the policy samples a single member):
+  dyn_penalty  lambda_d * u_dyn, u_dyn = RMS over state dims of the std across elites of the predicted (normalized) delta
+               (MOPO-style uncertainty penalty, using ensemble disagreement)
+  rew_penalty  lambda_r * u_rew, u_rew = std across reward elites of the predicted reward
+  trunc_udyn   drop imagined transitions (and stop that rollout) once u_dyn exceeds this threshold (0 = off)
+Detector: at every evaluation the mean u_dyn / u_rew along imagined policy rollouts from each start source are logged
+(dis_dyn_<src>, dis_rew_<src>), next to the measured gap, so disagreement can be tested as a simulator-free signal.
+
 Output (run dir): config.json, metrics.csv, eval/upd_<n>_<source>.json (schema of dor/evaluate.py + extras).
 """
 import csv
@@ -36,6 +45,64 @@ from dor import features as FT
 from dor.features import featurize
 from dor.mbpo import branched_rollouts, build, load_checkpoint
 from dor.oracle import LearnedDynamics, LearnedReward
+
+
+@torch.no_grad()
+def disagreement(dyn, rew, S, A, S2, dyn_idx, rew_idx):
+    """Per-sample ensemble disagreement over the given member indices: (u_dyn [B], u_rew [B])."""
+    m, _ = dyn.net.predict_all(dyn.inputs(S, A))  # [M, B, D] raw delta
+    m = (m[dyn_idx] - dyn.net.out_mu) / dyn.net.out_std  # normalized so all state dims count equally
+    u_dyn = m.std(0).pow(2).mean(-1).sqrt()
+    r, _ = rew.net.predict_all(rew.inputs(S, A, S2))
+    u_rew = r[rew_idx].squeeze(-1).std(0)
+    return u_dyn, u_rew
+
+
+@torch.no_grad()
+def penalized_rollouts(cfg, sac, dyn, rew, start_buf, model_buf, k, dyn_idx, rew_idx, dyn_penalty=0.0, rew_penalty=0.0, trunc_udyn=0.0):
+    """MBPO branched rollouts (identical to dor.mbpo.branched_rollouts when all fixes are off) with optional
+    disagreement penalties on the reward and disagreement-based truncation. Returns rollout statistics."""
+    S = start_buf.sample(cfg.rollout_batch)[0]
+    ud_sum = ur_sum = 0.0
+    n_tot = n_cut = 0
+    for _ in range(k):
+        A, _ = sac.actor(featurize(S))
+        S2 = dyn.sample(S, A)
+        R = rew.predict(S, A, S2)
+        ok = torch.isfinite(S2).all(-1) & (S2.abs().max(-1).values < 1e3)
+        S2c = torch.where(ok.unsqueeze(-1), S2, S)
+        u_dyn, u_rew = disagreement(dyn, rew, S, A, S2c, dyn_idx, rew_idx)
+        ud_sum += float(u_dyn[ok].sum()); ur_sum += float(u_rew[ok].sum()); n_tot += int(ok.sum())
+        if trunc_udyn > 0:
+            cut = ok & (u_dyn > trunc_udyn)
+            n_cut += int(cut.sum())
+            ok = ok & ~cut
+        R = R - dyn_penalty * u_dyn - rew_penalty * u_rew
+        model_buf.add(S[ok], A[ok], R[ok], S2[ok])
+        S = S2[ok]
+        if len(S) == 0:
+            break
+    n = max(n_tot, 1)
+    return {"u_dyn": ud_sum / n, "u_rew": ur_sum / n, "trunc_frac": n_cut / n}
+
+
+@torch.no_grad()
+def imagined_disagreement(actor, dyn, rew, starts, horizon, dyn_idx, rew_idx, device, seed=0):
+    """Mean ensemble disagreement along imagined policy rollouts (the sampling models) from the given starts."""
+    g = torch.Generator(device=device).manual_seed(seed)
+    S = torch.as_tensor(starts, dtype=torch.float32, device=device)
+    ud, ur, n = 0.0, 0.0, 0
+    for _ in range(horizon):
+        A, _ = actor(featurize(S))
+        S2 = dyn.sample(S, A, g)
+        ok = torch.isfinite(S2).all(-1) & (S2.abs().max(-1).values < 1e3)
+        if not ok.any():
+            break
+        S, A, S2 = S[ok], A[ok], S2[ok]
+        u_dyn, u_rew = disagreement(dyn, rew, S, A, S2, dyn_idx, rew_idx)
+        ud += float(u_dyn.sum()); ur += float(u_rew.sum()); n += len(S)
+        S = S2
+    return ud / max(n, 1), ur / max(n, 1)
 
 
 def restrict_elites(net, k, rank=0):
@@ -67,7 +134,8 @@ def collect_policy_states(task, actor, n_eps, ep_len, seed):
 
 def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, refresh_every=2_500, rollout_batch=10_000,
               real_ratio=0.0, fresh=False, n_starts=50, horizon=1000, start_sources=("reset", "buffer"), seed=0, device="auto",
-              start_bank="buffer", bank_refresh=0, bank_eps=10, bank_len=1000, dyn_elites=0, rew_elites=0, elite_rank=0):
+              start_bank="buffer", bank_refresh=0, bank_eps=10, bank_len=1000, dyn_elites=0, rew_elites=0, elite_rank=0,
+              dyn_penalty=0.0, rew_penalty=0.0, trunc_udyn=0.0, det_horizon=200):
     device = torch.device("cuda" if device == "auto" and torch.cuda.is_available() else ("cpu" if device == "auto" else device))
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -76,6 +144,7 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
     if fresh:  # new policy/critics: "what does a policy trained from scratch in this frozen model do?"
         sac = build(cfg, device)[0]
     cfg = dataclasses.replace(cfg, rollout_batch=rollout_batch)
+    full_dyn_idx, full_rew_idx = dyn.net.elites.clone(), rew.net.elites.clone()
     dyn_members = restrict_elites(dyn.net, dyn_elites, elite_rank)
     rew_members = restrict_elites(rew.net, rew_elites, elite_rank)
     d = ReplayBuffer.load_arrays(os.path.join(run_dir, f"buffer_{epoch:04d}.npz"))
@@ -101,16 +170,20 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
     info = dict(run_dir=run_dir, epoch=epoch, k=k, updates=updates, real_ratio=real_ratio, fresh=fresh, n_real_transitions=int(env_buf.n),
                 rollout_batch=rollout_batch, refresh_every=refresh_every, task=cfg.task, ckpt_seed=cfg.seed,
                 start_bank=start_bank, bank_refresh=bank_refresh, bank_eps=bank_eps, bank_len=bank_len, start_sources=list(start_sources),
-                dyn_elites=dyn_elites, rew_elites=rew_elites, elite_rank=elite_rank, dyn_members=dyn_members, rew_members=rew_members)
+                dyn_elites=dyn_elites, rew_elites=rew_elites, elite_rank=elite_rank, dyn_members=dyn_members, rew_members=rew_members,
+                dyn_penalty=dyn_penalty, rew_penalty=rew_penalty, trunc_udyn=trunc_udyn, det_horizon=det_horizon,
+                full_dyn_elites=[int(i) for i in full_dyn_idx], full_rew_elites=[int(i) for i in full_rew_idx])
     with open(os.path.join(out_dir, "config.json"), "w") as f:
         json.dump(info, f, indent=2)
     csv_path = os.path.join(out_dir, "metrics.csv")
-    cols = ["updates", "q_loss", "alpha", "imag_reward_mean", "imag_state_absmax", "minutes", "bank_return", "bank_refreshes"] + [f"{c}_{s}" for s in start_sources for c in ("A", "B", "C", "D", "dynamics", "reward", "total")]
+    cols = ["updates", "q_loss", "alpha", "imag_reward_mean", "imag_state_absmax", "minutes", "bank_return", "bank_refreshes",
+                                                                                          "roll_udyn", "roll_urew", "roll_trunc_frac"] + [f"{c}_{s}" for s in start_sources for c in ("A", "B", "C", "D", "dynamics", "reward", "total", "dis_dyn", "dis_rew")]
     with open(csv_path, "w", newline="") as f:
         csv.writer(f).writerow(cols)
 
     def evaluate(u, q_loss, alpha, stats):
-        row = [u, q_loss, alpha, stats[0], stats[1], (time.time() - t0) / 60, bank["ret"], bank["n"]]
+        row = [u, q_loss, alpha, stats[0], stats[1], (time.time() - t0) / 60, bank["ret"], bank["n"],
+               rstats.get("u_dyn", float("nan")), rstats.get("u_rew", float("nan")), rstats.get("trunc_frac", float("nan"))]
         line = f"upd {u:7d} "
         for src in start_sources:
             if src == "bank":
@@ -120,17 +193,20 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
             cells = run_cells(sac.actor, ldyn, lrew, true_env, starts, horizon, 1.0, 0, False)
             res = {"track": "state", "task": cfg.task, "seed": cfg.seed, "epoch": u, "env_steps": meta["env_steps"], "horizon": horizon, "gamma": 1.0,
                    "n_starts": n_starts, "oracle": False, "start_source": src, "ckpt_epoch": epoch, "k": k, "updates": u, "cells": {c: v.tolist() for c, v in cells.items()}}
+            m, sh = summarize(res)
+            dd, dr = imagined_disagreement(sac.actor, dyn, rew, starts, min(det_horizon, horizon), full_dyn_idx, full_rew_idx, device)
+            res["dis_dyn"], res["dis_rew"] = dd, dr
             with open(os.path.join(out_dir, "eval", f"upd_{u:07d}_{src}.json"), "w") as f:
                 json.dump(res, f)
-            m, sh = summarize(res)
-            row += [m["A"], m["B"], m["C"], m["D"], sh["dynamics"][0], sh["reward"][0], sh["total"][0]]
-            line += f"| {src}: A={m['A']:7.1f} D={m['D']:7.1f} dyn={sh['dynamics'][0]:+7.1f} rew={sh['reward'][0]:+7.1f} tot={sh['total'][0]:+7.1f} "
+            row += [m["A"], m["B"], m["C"], m["D"], sh["dynamics"][0], sh["reward"][0], sh["total"][0], dd, dr]
+            line += f"| {src}: A={m['A']:7.1f} D={m['D']:7.1f} dyn={sh['dynamics'][0]:+7.1f} rew={sh['reward'][0]:+7.1f} tot={sh['total'][0]:+7.1f} u_dyn={dd:.3f} "
         with open(csv_path, "a", newline="") as f:
             csv.writer(f).writerow(row)
         print(line + f"({row[5]:.1f} min)", flush=True)
 
     t0 = time.time()
     q_loss, alpha, stats = float("nan"), float("nan"), (float("nan"), float("nan"))
+    rstats = {}
     evaluate(0, q_loss, alpha, stats)
     n_real = int(cfg.batch_size * real_ratio)
     for u in range(1, updates + 1):
@@ -138,7 +214,8 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
             refresh_bank()
         if (u - 1) % refresh_every == 0:
             model_buf.n, model_buf.ptr = 0, 0
-            branched_rollouts(cfg, sac, dyn, rew, env_buf if start_bank == "buffer" else bank["buf"], model_buf, k)
+            rstats = penalized_rollouts(cfg, sac, dyn, rew, env_buf if start_bank == "buffer" else bank["buf"], model_buf, k,
+                                        full_dyn_idx, full_rew_idx, dyn_penalty, rew_penalty, trunc_udyn)
             Sm, _, Rm, _ = model_buf.all()
             stats = (float(Rm.mean()), float(Sm.abs().max()))
         Sm, Am, Rm, S2m = model_buf.sample(cfg.batch_size - n_real)
