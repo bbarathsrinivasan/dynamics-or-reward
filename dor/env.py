@@ -11,6 +11,7 @@ task's reward. `reward()` does exactly that and never steps the simulator.
 """
 import numpy as np
 from dm_control import suite
+from dm_control.rl.control import PhysicsError
 
 from dor import features as F
 
@@ -87,9 +88,20 @@ class StateEnv:
         return S2, R
 
     def reward_batch(self, S2, A):
+        """True reward of (possibly imagined) states. Imagined states can blow up and a policy acting on them can output
+        NaN actions; both are sanitised, and a state the simulator rejects as invalid scores 0 (the gap statistics flag
+        such rollouts as blown up through the model's own return). self.invalid_rewards counts them."""
         S2, A = np.asarray(S2), np.asarray(A)
-        S2 = np.clip(np.nan_to_num(S2, nan=0.0, posinf=1e3, neginf=-1e3), -1e3, 1e3)  # imagined states can blow up
-        return np.array([self.reward(S2[i], A[i]) for i in range(len(S2))], dtype=np.float64)
+        S2 = np.clip(np.nan_to_num(S2, nan=0.0, posinf=1e3, neginf=-1e3), -1e3, 1e3)
+        A = np.clip(np.nan_to_num(A, nan=0.0, posinf=1.0, neginf=-1.0), -1.0, 1.0)
+        out = np.zeros(len(S2), dtype=np.float64)
+        for i in range(len(S2)):
+            try:
+                out[i] = self.reward(S2[i], A[i])
+            except PhysicsError:
+                self.invalid_rewards = getattr(self, "invalid_rewards", 0) + 1
+                self.physics.data.ctrl[:] = 0.0  # never leave a bad control behind for the next state
+        return out
 
 
 def sample_reset_states(task, n, seed):

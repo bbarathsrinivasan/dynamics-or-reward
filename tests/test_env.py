@@ -54,3 +54,14 @@ def test_dense_and_sparse_share_physics():
     s = d.reset(); sp.reset()
     a = np.array([0.7])
     np.testing.assert_array_equal(d.true_step(s, a)[0], sp.true_step(s, a)[0])
+
+
+def test_reward_batch_survives_blown_up_states_and_nan_actions():
+    """Imagined states can explode and the policy can output NaN on them: the true reward must stay finite."""
+    env = StateEnv("walker-walk", seed=0)
+    S = np.stack([env.reset(), np.full(env.state_dim, 1e6), np.full(env.state_dim, np.nan)])
+    A = np.stack([np.zeros(env.act_dim), np.full(env.act_dim, np.nan), np.full(env.act_dim, 1e9)])
+    r = env.reward_batch(S, A)
+    assert r.shape == (3,) and np.isfinite(r).all()
+    r2 = env.reward_batch(S[:1], A[:1])  # a valid state right after invalid ones is still scored normally
+    assert np.isfinite(r2).all() and abs(r2[0] - r[0]) < 1e-9
