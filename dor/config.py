@@ -27,6 +27,7 @@ class Config:
     model_max_epochs: int = 20
     model_patience: int = 5
     model_batch: int = 256
+    model_shared_layers: int = 0  # dynamics ensemble: hidden layers tied across members (0 = standard independent MBPO ensemble)
     # MBPO rollouts
     rollout_batch: int = 10000  # start states branched per refit
     rollout_len_min: int = 1

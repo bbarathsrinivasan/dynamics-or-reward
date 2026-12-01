@@ -95,16 +95,17 @@ def check():
 
 
 @app.function(image=image, gpu=None if GPU.lower() == "none" else GPU, cpu=CPU, memory=8192, timeout=24 * 3600, volumes={VOL_PATH: vol})
-def run_job(task: str, seed: int, epochs: int, extra: str = "", n_starts: int = 50, horizon: int = 1000):
-    """Train one (task, seed), then evaluate every checkpoint (+ oracle sanity) into the volume."""
-    run_dir = f"{VOL_PATH}/runs/{TAG[task]}_s{seed}"
+def run_job(task: str, seed: int, epochs: int, extra: str = "", n_starts: int = 50, horizon: int = 1000, run_suffix: str = ""):
+    """Train one (task, seed), then evaluate every checkpoint (+ oracle sanity) into the volume.
+    run_suffix (letters only, e.g. "sh") -> runs/<task tag><suffix>_s<seed>, so variants never overwrite the base runs."""
+    run_dir = f"{VOL_PATH}/runs/{TAG[task]}{run_suffix}_s{seed}"
     train = [sys.executable, "scripts/train.py", "--task", task, "--seed", str(seed), "--epochs", str(epochs),
              "--out_dir", run_dir, "--ckpt_every", str(max(5, epochs // 25))]
     sh(train + extra.split(), commit_every=COMMIT_EVERY_S)  # `extra` comes last, so it can override --ckpt_every etc.
     vol.commit()  # training result is safe even if eval fails
     evaluate_run(run_dir, n_starts, horizon)
     vol.commit()
-    return f"{TAG[task]}_s{seed}: done"
+    return f"{TAG[task]}{run_suffix}_s{seed}: done"
 
 
 @app.function(image=image, cpu=2, timeout=600, volumes={VOL_PATH: vol})
@@ -146,7 +147,8 @@ def attribute():
 @app.local_entrypoint()
 def main(mode: str = "full", epochs: int = 100, sparse_epochs: int = 200, seeds: int = 3, seed_start: int = 0, tasks: str = "dense,sparse",
          extra: str = "", n_starts: int = 50, horizon: int = 1000, wait: bool = True,
-         ot_runs: str = "dense_s0", ot_epochs: str = "10,20", ot_ks: str = "5,25,100", ot_updates: int = 100000, ot_tag: str = ""):
+         ot_runs: str = "dense_s0", ot_epochs: str = "10,20", ot_ks: str = "5,25,100", ot_updates: int = 100000, ot_tag: str = "",
+         run_suffix: str = ""):
     by_tag = {v: k for k, v in TAG.items()}
     if mode == "check":
         print(check.remote())
@@ -176,7 +178,9 @@ def main(mode: str = "full", epochs: int = 100, sparse_epochs: int = 200, seeds:
         bad = [t for t in tasks.split(",") if t not in by_tag]
         if bad:
             raise SystemExit(f"--tasks entries must be from {sorted(by_tag)}, got {bad}")
-        jobs = [(by_tag[t], s, sparse_epochs if t == "sparse" else epochs, extra, n_starts, horizon)
+        if run_suffix and not run_suffix.isalpha():
+            raise SystemExit("--run-suffix must be letters only (it becomes part of the run name)")
+        jobs = [(by_tag[t], s, sparse_epochs if t == "sparse" else epochs, extra, n_starts, horizon, run_suffix)
                 for t in tasks.split(",") for s in range(seed_start, seed_start + seeds)]
     else:
         raise SystemExit("--mode must be check | smoke | full | eval | attribute | overtrain")
@@ -186,7 +190,7 @@ def main(mode: str = "full", epochs: int = 100, sparse_epochs: int = 200, seeds:
         # on Modal after this process exits, so you can close the laptop. Jobs evaluate themselves when training
         # ends; build the plots later with `--mode attribute`.
         calls = [run_job.spawn(*j) for j in jobs]
-        print("submitted:", [(TAG[j[0]], j[1], c.object_id) for j, c in zip(jobs, calls)])
+        print("submitted:", [(TAG[j[0]] + run_suffix, j[1], c.object_id) for j, c in zip(jobs, calls)])
         print("Safe to close your laptop. Later: modal run modal_run.py --mode attribute")
         return
     for r in run_job.starmap(jobs):

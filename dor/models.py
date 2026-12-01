@@ -175,7 +175,8 @@ class DynamicsModel:
 
     def __init__(self, cfg, device):
         self.device = device
-        self.net = ProbEnsemble(FT.FEAT_DIM + FT.ACT_DIM, FT.STATE_DIM, cfg.n_members, cfg.n_elites, cfg.model_hidden, cfg.model_layers, cfg.model_lr).to(device)
+        self.net = ProbEnsemble(FT.FEAT_DIM + FT.ACT_DIM, FT.STATE_DIM, cfg.n_members, cfg.n_elites, cfg.model_hidden, cfg.model_layers, cfg.model_lr,
+                                shared_layers=getattr(cfg, "model_shared_layers", 0)).to(device)
 
     @staticmethod
     def inputs(S, A):
