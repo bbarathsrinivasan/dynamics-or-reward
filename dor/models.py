@@ -30,13 +30,36 @@ class EnsembleLinear(nn.Module):
         return torch.baddbmm(self.bias, x, self.weight)
 
 
+class SharedLinear(nn.Module):
+    """One weight matrix used by every ensemble member (same init scale as EnsembleLinear)."""
+
+    def __init__(self, n_members, in_dim, out_dim):
+        super().__init__()
+        self.n_members = n_members
+        std = 1.0 / (2.0 * math.sqrt(in_dim))
+        w = torch.empty(1, in_dim, out_dim)
+        nn.init.trunc_normal_(w, std=std, a=-2 * std, b=2 * std)
+        self.weight = nn.Parameter(w)
+        self.bias = nn.Parameter(torch.zeros(1, 1, out_dim))
+
+    def forward(self, x):  # x: [E, B, in]
+        E = x.shape[0]
+        return torch.baddbmm(self.bias.expand(E, -1, -1), x, self.weight.expand(E, -1, -1))
+
+
 class ProbEnsemble(nn.Module):
-    def __init__(self, in_dim, out_dim, n_members=7, n_elites=5, hidden=200, n_layers=4, lr=1e-3, weight_decay=1e-4):
+    """shared_layers = number of leading hidden layers whose weights are tied across members (0 = fully independent
+    members, the standard MBPO ensemble; n_layers - 1 = one shared trunk with per-member output heads, like an
+    ensemble of prediction heads on a shared representation)."""
+
+    def __init__(self, in_dim, out_dim, n_members=7, n_elites=5, hidden=200, n_layers=4, lr=1e-3, weight_decay=1e-4, shared_layers=0):
         super().__init__()
         self.in_dim, self.out_dim = in_dim, out_dim
         self.n_members, self.n_elites = n_members, n_elites
+        self.shared_layers = int(shared_layers)
         dims = [in_dim] + [hidden] * (n_layers - 1)
-        self.hidden_layers = nn.ModuleList([EnsembleLinear(n_members, dims[i], dims[i + 1]) for i in range(len(dims) - 1)])
+        self.hidden_layers = nn.ModuleList([(SharedLinear if i < self.shared_layers else EnsembleLinear)(n_members, dims[i], dims[i + 1])
+                                            for i in range(len(dims) - 1)])
         self.out_layer = EnsembleLinear(n_members, hidden, 2 * out_dim)
         self.max_logvar = nn.Parameter(torch.full((1, out_dim), 0.5))
         self.min_logvar = nn.Parameter(torch.full((1, out_dim), -10.0))
@@ -101,11 +124,19 @@ class ProbEnsemble(nn.Module):
             with torch.no_grad():
                 mean, _ = self._forward_norm(Xva_n.unsqueeze(0).expand(self.n_members, -1, -1))
                 val = ((mean - Yva_n) ** 2).mean(dim=(1, 2))
-                improved = (best - val) / best.clamp_min(1e-12) > 0.01
-                improved |= torch.isinf(best)
-                for l, (w, b) in zip(layers, snap):
-                    w[improved] = l.weight.data[improved]
-                    b[improved] = l.bias.data[improved]
+                if self.shared_layers:  # tied layers cannot be snapshotted per member: early-stop on the ensemble mean
+                    improved = ((best.mean() - val.mean()) / best.mean().clamp_min(1e-12) > 0.01) | torch.isinf(best).any()
+                    improved = improved.expand(self.n_members).clone()
+                    if improved.all():
+                        for l, (w, b) in zip(layers, snap):
+                            w.copy_(l.weight.data)
+                            b.copy_(l.bias.data)
+                else:
+                    improved = (best - val) / best.clamp_min(1e-12) > 0.01
+                    improved |= torch.isinf(best)
+                    for l, (w, b) in zip(layers, snap):
+                        w[improved] = l.weight.data[improved]
+                        b[improved] = l.bias.data[improved]
                 best = torch.where(improved, val, best)
             stall = 0 if improved.any() else stall + 1
             if stall >= patience:
@@ -117,11 +148,26 @@ class ProbEnsemble(nn.Module):
             self.elites.copy_(torch.argsort(best)[: self.n_elites])
             mean, _ = self.predict_all(Xva)
             raw_mse = ((mean - Yva) ** 2).mean(dim=(1, 2))
+            corr = self.error_correlation(Xva, Yva)
         return {
             "val_mse_norm": best[self.elites].mean().item(),
             "val_mse_raw": raw_mse[self.elites].mean().item(),
             "n_train": n_tr,
+            "elite_error_corr": corr,
         }
+
+    @torch.no_grad()
+    def error_correlation(self, X, Y):
+        """Mean pairwise Pearson correlation between elites' prediction errors on (X, Y), in normalized target units,
+        computed per output dimension over samples and averaged. 1 = all members make the same mistakes."""
+        mean, _ = self.predict_all(X)
+        err = ((mean - Y) / self.out_std)[self.elites]  # [K, N, D]
+        err = err - err.mean(1, keepdim=True)
+        err = err / err.std(1, keepdim=True).clamp_min(1e-8)
+        K = err.shape[0]
+        c = torch.einsum("ind,jnd->ijd", err, err) / (err.shape[1] - 1)  # [K, K, D]
+        off = ~torch.eye(K, dtype=torch.bool, device=err.device)
+        return float(c[off].mean())
 
 
 class DynamicsModel:

@@ -24,6 +24,11 @@ elite set, even when the policy samples a single member):
                (MOPO-style uncertainty penalty, using ensemble disagreement)
   rew_penalty  lambda_r * u_rew, u_rew = std across reward elites of the predicted reward
   trunc_udyn   drop imagined transitions (and stop that rollout) once u_dyn exceeds this threshold (0 = off)
+Refit (independence test): refit="independent" or "shared" refits the DYNAMICS ensemble from scratch on the checkpoint's
+own replay buffer before overtraining (same data, same procedure); "shared" ties the first refit_shared_layers hidden
+layers across members (default: all hidden layers, i.e. one shared trunk with per-member output heads, like Dreamer's
+ensemble of prior heads). "independent" is the matched control. The elites' error correlation on held-out data is
+stored in config.json.
 Detector: at every evaluation the mean u_dyn / u_rew along imagined policy rollouts from each start source are logged
 (dis_dyn_<src>, dis_rew_<src>), next to the measured gap, so disagreement can be tested as a simulator-free signal.
 
@@ -135,7 +140,8 @@ def collect_policy_states(task, actor, n_eps, ep_len, seed):
 def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, refresh_every=2_500, rollout_batch=10_000,
               real_ratio=0.0, fresh=False, n_starts=50, horizon=1000, start_sources=("reset", "buffer"), seed=0, device="auto",
               start_bank="buffer", bank_refresh=0, bank_eps=10, bank_len=1000, dyn_elites=0, rew_elites=0, elite_rank=0,
-              dyn_penalty=0.0, rew_penalty=0.0, trunc_udyn=0.0, det_horizon=200):
+              dyn_penalty=0.0, rew_penalty=0.0, trunc_udyn=0.0, det_horizon=200,
+              refit="none", refit_shared_layers=-1, refit_epochs=200, refit_patience=10):
     device = torch.device("cuda" if device == "auto" and torch.cuda.is_available() else ("cpu" if device == "auto" else device))
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -144,10 +150,28 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
     if fresh:  # new policy/critics: "what does a policy trained from scratch in this frozen model do?"
         sac = build(cfg, device)[0]
     cfg = dataclasses.replace(cfg, rollout_batch=rollout_batch)
+    refit_stats = {}
+    d0 = ReplayBuffer.load_arrays(os.path.join(run_dir, f"buffer_{epoch:04d}.npz"))
+    if refit != "none":
+        assert refit in ("independent", "shared"), refit
+        from dor.models import DynamicsModel, ProbEnsemble
+        Sx, Ax, S2x = (torch.as_tensor(d0[k], dtype=torch.float32, device=device) for k in ("S", "A", "S2"))
+        old = dyn
+        shared = 0 if refit == "independent" else (cfg.model_layers - 1 if refit_shared_layers < 0 else refit_shared_layers)
+        dyn = DynamicsModel(cfg, device)
+        dyn.net = ProbEnsemble(FT.FEAT_DIM + FT.ACT_DIM, FT.STATE_DIM, cfg.n_members, cfg.n_elites, cfg.model_hidden, cfg.model_layers,
+                               cfg.model_lr, shared_layers=shared).to(device)
+        g = torch.Generator(device=device).manual_seed(seed + 77)
+        fit = dyn.fit(Sx, Ax, S2x, batch_size=cfg.model_batch, max_epochs=refit_epochs, patience=refit_patience, gen=g)
+        # same held-out split for the checkpoint's own model, for reference
+        Xh, Yh = old.inputs(Sx, Ax), S2x - Sx
+        refit_stats = dict(refit=refit, shared_layers=shared, refit_val_mse_raw=fit["val_mse_raw"], refit_error_corr=fit["elite_error_corr"],
+                           ckpt_error_corr_all_data=old.net.error_correlation(Xh, Yh), refit_error_corr_all_data=dyn.net.error_correlation(Xh, Yh))
+        print("refit:", refit_stats, flush=True)
     full_dyn_idx, full_rew_idx = dyn.net.elites.clone(), rew.net.elites.clone()
     dyn_members = restrict_elites(dyn.net, dyn_elites, elite_rank)
     rew_members = restrict_elites(rew.net, rew_elites, elite_rank)
-    d = ReplayBuffer.load_arrays(os.path.join(run_dir, f"buffer_{epoch:04d}.npz"))
+    d = d0
     env_buf = ReplayBuffer(len(d["S"]), device)
     env_buf.add(d["S"], d["A"], d["R"], d["S2"])
     model_buf = ReplayBuffer(rollout_batch * k, device)
@@ -172,7 +196,7 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
                 start_bank=start_bank, bank_refresh=bank_refresh, bank_eps=bank_eps, bank_len=bank_len, start_sources=list(start_sources),
                 dyn_elites=dyn_elites, rew_elites=rew_elites, elite_rank=elite_rank, dyn_members=dyn_members, rew_members=rew_members,
                 dyn_penalty=dyn_penalty, rew_penalty=rew_penalty, trunc_udyn=trunc_udyn, det_horizon=det_horizon,
-                full_dyn_elites=[int(i) for i in full_dyn_idx], full_rew_elites=[int(i) for i in full_rew_idx])
+                full_dyn_elites=[int(i) for i in full_dyn_idx], full_rew_elites=[int(i) for i in full_rew_idx], **refit_stats)
     with open(os.path.join(out_dir, "config.json"), "w") as f:
         json.dump(info, f, indent=2)
     csv_path = os.path.join(out_dir, "metrics.csv")

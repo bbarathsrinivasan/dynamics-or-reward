@@ -38,9 +38,14 @@ p.add_argument("--dyn_penalty", type=float, default=0.0, help="fix A2: subtract 
 p.add_argument("--rew_penalty", type=float, default=0.0, help="fix B1: subtract lambda * reward-ensemble disagreement from imagined rewards")
 p.add_argument("--trunc_udyn", type=float, default=0.0, help="fix A3: stop imagined rollouts once dynamics disagreement exceeds this (0 = off)")
 p.add_argument("--det_horizon", type=int, default=200, help="steps of imagined rollout used to log the disagreement detector")
+p.add_argument("--refit", choices=["none", "independent", "shared"], default="none",
+               help="refit the dynamics ensemble on the checkpoint's buffer: independent members (control) or a shared trunk")
+p.add_argument("--refit_shared_layers", type=int, default=-1, help="hidden layers tied across members for --refit shared (-1 = all)")
+p.add_argument("--refit_epochs", type=int, default=200)
+p.add_argument("--refit_patience", type=int, default=10)
 p.add_argument("--device", default="auto")
 a = p.parse_args()
 overtrain(a.run_dir, a.epoch, a.out_dir, a.k, a.updates, a.eval_every, a.refresh_every, a.rollout_batch, a.real_ratio, a.fresh,
           a.n_starts, a.horizon, tuple(a.start_sources.split(",")), a.seed, a.device,
           a.start_bank, a.bank_refresh, a.bank_eps, a.bank_len, a.dyn_elites, a.rew_elites, a.elite_rank,
-          a.dyn_penalty, a.rew_penalty, a.trunc_udyn, a.det_horizon)
+          a.dyn_penalty, a.rew_penalty, a.trunc_udyn, a.det_horizon, a.refit, a.refit_shared_layers, a.refit_epochs, a.refit_patience)
