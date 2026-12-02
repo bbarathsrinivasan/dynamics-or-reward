@@ -126,7 +126,7 @@ def train(cfg: Config):
     model_buf = ReplayBuffer(cfg.rollout_batch * cfg.rollout_len_max * cycles_per_epoch * cfg.model_retain_epochs, device)
 
     csv_path = os.path.join(cfg.out_dir, "metrics.csv")
-    cols = ["epoch", "env_steps", "train_return", "eval_return", "dyn_val_mse", "rew_val_mse", "rollout_len", "model_buf", "q_loss", "alpha", "minutes"]
+    cols = ["epoch", "env_steps", "train_return", "eval_return", "dyn_val_mse", "rew_val_mse", "rollout_len", "model_buf", "q_loss", "alpha", "minutes", "dyn_err_corr"]
     if found:
         ck = torch.load(found[1], map_location=device, weights_only=False)
         sac.load_state_dict(ck["sac"])
@@ -181,10 +181,10 @@ def train(cfg: Config):
         if (step + 1) % cfg.epoch_steps == 0:
             ep = (step + 1) // cfg.epoch_steps
             ev = evaluate_real(cfg, sac, eval_env, cfg.eval_episodes)
-            row = [ep, step + 1, last_train_ret, ev, dm["val_mse_raw"], rm["val_mse_raw"], k, model_buf.n, float(sac_info["q_loss"]), float(sac_info["alpha"]), (time.time() - t0) / 60]
+            row = [ep, step + 1, last_train_ret, ev, dm["val_mse_raw"], rm["val_mse_raw"], k, model_buf.n, float(sac_info["q_loss"]), float(sac_info["alpha"]), (time.time() - t0) / 60, float(dm.get("elite_error_corr", float("nan")))]
             with open(csv_path, "a", newline="") as f:
                 csv.writer(f).writerow(row)
-            print(f"epoch {ep:4d} step {step + 1:7d} train {last_train_ret:8.1f} eval {ev:8.1f} dyn_mse {dm['val_mse_raw']:.2e} rew_mse {rm['val_mse_raw']:.2e} k {k} ({row[-1]:.1f} min)", flush=True)
+            print(f"epoch {ep:4d} step {step + 1:7d} train {last_train_ret:8.1f} eval {ev:8.1f} dyn_mse {dm['val_mse_raw']:.2e} rew_mse {rm['val_mse_raw']:.2e} k {k} ({row[-2]:.1f} min, err corr {row[-1]:.3f})", flush=True)
             if ep % cfg.ckpt_every == 0 or ep == cfg.epochs:
                 save_checkpoint(os.path.join(cfg.out_dir, f"ckpt_{ep:04d}.pt"), cfg, sac, dyn, rew, ep, step + 1)
                 env_buf.save(os.path.join(cfg.out_dir, f"buffer_{ep:04d}.npz"))
