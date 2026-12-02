@@ -58,7 +58,7 @@ done
 echo "== MBPO stress tests"
 entries "$MB" dor-runs overtrain | while read -r kind path; do
   n=$(basename "$path")
-  case "$n" in ${OT_PATTERN:-cheetahsm_*|cheetah_s3_*|cheetah_s4_*}) echo "$path";; esac
+  echo "$n" | grep -qE "${OT_PATTERN:-^(cheetahsm_|cheetah_s3_|cheetah_s4_)}" && echo "$path"
 done > "$OUT/.mbpo_ot_list"
 while read -r path; do
   echo " $(basename "$path")"; fetch "$MB" dor-runs "$path" "$OUT/mbpo" 2
