@@ -22,6 +22,7 @@ class Config:
     n_elites: int = 5
     model_hidden: int = 200
     model_layers: int = 4
+    rew_hidden: int = 0  # reward-model width; 0 = same as model_hidden (lets a control shrink only the dynamics model)
     model_lr: float = 1e-3
     resume: int = 0  # 1 = continue from the latest ckpt_*.pt + buffer in out_dir (after a timeout or crash)
     model_train_freq: int = 250  # env steps between model refits + new rollouts

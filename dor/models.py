@@ -200,7 +200,8 @@ class RewardModel:
 
     def __init__(self, cfg, device):
         self.device = device
-        self.net = ProbEnsemble(2 * FT.FEAT_DIM + FT.ACT_DIM, 1, cfg.n_members, cfg.n_elites, cfg.model_hidden, cfg.model_layers, cfg.model_lr).to(device)
+        self.net = ProbEnsemble(2 * FT.FEAT_DIM + FT.ACT_DIM, 1, cfg.n_members, cfg.n_elites, getattr(cfg, "rew_hidden", 0) or cfg.model_hidden,
+                                cfg.model_layers, cfg.model_lr).to(device)
 
     @staticmethod
     def inputs(S, A, S2):
