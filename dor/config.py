@@ -23,6 +23,7 @@ class Config:
     model_hidden: int = 200
     model_layers: int = 4
     model_lr: float = 1e-3
+    resume: int = 0  # 1 = continue from the latest ckpt_*.pt + buffer in out_dir (after a timeout or crash)
     model_train_freq: int = 250  # env steps between model refits + new rollouts
     model_max_epochs: int = 20
     model_patience: int = 5

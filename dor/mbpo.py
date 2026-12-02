@@ -43,6 +43,7 @@ def save_checkpoint(path, cfg, sac, dyn, rew, epoch, env_steps):
             "sac": sac.state_dict(),
             "dyn": dyn.net.state_dict(),
             "rew": rew.net.state_dict(),
+            "opt": {k: getattr(sac, k).state_dict() for k in ("opt_a", "opt_q", "opt_alpha")},
         },
         path,
     )
@@ -58,6 +59,17 @@ def load_checkpoint(path, device="cpu"):
     dyn.net.load_state_dict(ck["dyn"])
     rew.net.load_state_dict(ck["rew"])
     return cfg, sac, dyn, rew, {"epoch": ck["epoch"], "env_steps": ck["env_steps"]}
+
+
+def latest_checkpoint(out_dir):
+    """(epoch, ckpt path, buffer path) of the newest checkpoint that has its buffer, or None."""
+    import glob
+    for p in sorted(glob.glob(os.path.join(out_dir, "ckpt_*.pt")), reverse=True):
+        ep = int(os.path.basename(p)[5:9])
+        b = os.path.join(out_dir, f"buffer_{ep:04d}.npz")
+        if os.path.exists(b):
+            return ep, p, b
+    return None
 
 
 def rollout_len(cfg, epoch):
@@ -95,13 +107,17 @@ def evaluate_real(cfg, sac, env, episodes):
 
 def train(cfg: Config):
     os.makedirs(cfg.out_dir, exist_ok=True)
-    with open(os.path.join(cfg.out_dir, "config.json"), "w") as f:
-        json.dump(dataclasses.asdict(cfg), f, indent=2)
-    torch.manual_seed(cfg.seed)
-    np.random.seed(cfg.seed)
-    rng = np.random.default_rng(cfg.seed)
+    found = latest_checkpoint(cfg.out_dir) if cfg.resume else None
+    start_ep = found[0] if found else 0
+    if not found:
+        with open(os.path.join(cfg.out_dir, "config.json"), "w") as f:
+            json.dump(dataclasses.asdict(cfg), f, indent=2)
+    seed = cfg.seed + 7919 * start_ep  # a resumed run must not replay the randomness of epochs it already did
+    torch.manual_seed(seed)
+    np.random.seed(seed)
+    rng = np.random.default_rng(seed)
     device = get_device(cfg.device)
-    env = StateEnv(cfg.task, seed=cfg.seed, episode_len=cfg.episode_len)
+    env = StateEnv(cfg.task, seed=seed, episode_len=cfg.episode_len)
     eval_env = StateEnv(cfg.task, seed=cfg.seed + 1000, episode_len=cfg.episode_len)
     sac, dyn, rew = build(cfg, device)
     total = cfg.epochs * cfg.epoch_steps
@@ -111,14 +127,29 @@ def train(cfg: Config):
 
     csv_path = os.path.join(cfg.out_dir, "metrics.csv")
     cols = ["epoch", "env_steps", "train_return", "eval_return", "dyn_val_mse", "rew_val_mse", "rollout_len", "model_buf", "q_loss", "alpha", "minutes"]
-    with open(csv_path, "w", newline="") as f:
-        csv.writer(f).writerow(cols)
+    if found:
+        ck = torch.load(found[1], map_location=device, weights_only=False)
+        sac.load_state_dict(ck["sac"])
+        dyn.net.load_state_dict(ck["dyn"])
+        rew.net.load_state_dict(ck["rew"])
+        for k, sd in ck.get("opt", {}).items():  # checkpoints from before this change have no optimizer state
+            getattr(sac, k).load_state_dict(sd)
+        b = ReplayBuffer.load_arrays(found[2])
+        env_buf.add(b["S"], b["A"], b["R"], b["S2"])
+        with open(csv_path) as f:  # keep the rows up to the checkpoint, drop the ones after it
+            rows = [r for r in csv.reader(f)]
+        with open(csv_path, "w", newline="") as f:
+            csv.writer(f).writerows([cols] + [r for r in rows[1:] if r and int(r[0]) <= start_ep])
+        print(f"resumed from {found[1]} (epoch {start_ep}, {env_buf.n} transitions)", flush=True)
+    else:
+        with open(csv_path, "w", newline="") as f:
+            csv.writer(f).writerow(cols)
 
     t0 = time.time()
     s, ep_ret, last_train_ret = env.reset(), 0.0, float("nan")
     dm, rm, sac_info = {"val_mse_raw": float("nan")}, {"val_mse_raw": float("nan")}, {"q_loss": float("nan"), "alpha": float("nan")}
     k = cfg.rollout_len_min
-    for step in range(total):
+    for step in range(start_ep * cfg.epoch_steps, total):
         epoch = step // cfg.epoch_steps
         if step >= cfg.init_steps and (step - cfg.init_steps) % cfg.model_train_freq == 0:
             S, A, R, S2 = env_buf.all()

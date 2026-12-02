@@ -61,3 +61,21 @@ def test_tiny_end_to_end(tmp_path):
         np.testing.assert_allclose(ro["cells"][k], ro["cells"]["A"], atol=1e-9)
     # same eval seed -> identical start states & noise -> A is identical between learned and oracle runs
     np.testing.assert_allclose(r["cells"]["A"], ro["cells"]["A"], atol=1e-9)
+
+
+def test_resume_continues_from_latest_checkpoint(tmp_path):
+    import csv
+    import dataclasses
+    small = dict(
+        task="cartpole-swingup", out_dir=str(tmp_path), epoch_steps=200, episode_len=100, init_steps=100,
+        ckpt_every=1, model_train_freq=100, model_max_epochs=2, rollout_batch=200, rollout_len_max=3,
+        sac_hidden=32, model_hidden=32, utd=1, batch_size=32, device="cpu",
+    )
+    train(Config(epochs=2, **small))
+    os.remove(os.path.join(tmp_path, "ckpt_0002.pt"))  # as if the job died between checkpoints
+    train(Config(epochs=3, resume=1, **small))
+    ck = torch.load(os.path.join(tmp_path, "ckpt_0003.pt"), weights_only=False)
+    assert ck["env_steps"] == 600 and "opt" in ck
+    assert len(np.load(os.path.join(tmp_path, "buffer_0003.npz"))["S"]) == 600
+    with open(os.path.join(tmp_path, "metrics.csv")) as f:
+        assert [int(r[0]) for r in list(csv.reader(f))[1:]] == [1, 2, 3]
