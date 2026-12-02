@@ -9,7 +9,18 @@ T=$(mktemp -d)
 echo "################ RUNNING APPS ################"
 for p in "$MB" "$DR"; do
   echo "== workspace profile: $p"
-  MODAL_PROFILE=$p modal app list 2>/dev/null | grep -iE "ephemeral|deployed|running" | grep -viE "stopped" || echo "   (nothing running)"
+  # --json: the table wraps its columns when piped, which hid running apps from a grep
+  MODAL_PROFILE=$p modal app list --json 2>/dev/null | python3 -c '
+import json, sys
+try:
+    apps = json.load(sys.stdin)
+except Exception:
+    apps = []
+live = [a for a in apps if "stopped" not in str(a.get("State", a.get("state", ""))).lower()]
+for a in live:
+    print("   " + "  |  ".join(str(v) for v in a.values()))
+print("   (nothing running)" if not live else f"   {len(live)} app(s) live")
+' 
 done
 
 echo
