@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Download the Dec 1-2 results (small files only, no checkpoints) from both Modal workspaces.
-#   bash scripts/fetch_results.sh            # -> results_dec2/
+# Download the latest results (small files only, no checkpoints) from both Modal workspaces.
+#   bash scripts/fetch_results.sh            # -> results_dec3/
 #   bash scripts/fetch_results.sh other_dir
 # MBPO: volume dor-runs (profile bbasavar). Dreamer: volume deeprl-runs (profile yousha).
 set -u
 cd "$(dirname "$0")/.."
 MB=${MB_PROFILE:-bbasavar}
 DR=${DR_PROFILE:-yousha}
-OUT=${1:-results_dec2}
+OUT=${1:-results_dec3}
 SKIP='\.(pt|pth|ckpt|npz|npy|pkl|mp4|gif)$'   # model checkpoints, buffers, videos stay in the volume
 mkdir -p "$OUT"
 NOK=0; NFAIL=0
@@ -51,22 +51,21 @@ fetch() {
 }
 
 echo "== MBPO training runs (metrics + evals)"
-for r in cheetahsh_s0 cheetahsh_s1 cheetahsh_s2 cheetah_s3 cheetah_s4; do
+for r in ${MB_RUNS:-cheetahsm_s0 cheetahsm_s1 cheetahsm_s2}; do
   echo " $r"; fetch "$MB" dor-runs "runs/$r" "$OUT/mbpo" 2
 done
 
 echo "== MBPO stress tests"
 entries "$MB" dor-runs overtrain | while read -r kind path; do
   n=$(basename "$path")
-  case "$n" in walker_*|cheetahsh_*|cheetah_s3_*|cheetah_s4_*) echo "$path";; esac
+  case "$n" in ${OT_PATTERN:-cheetahsm_*|cheetah_s3_*|cheetah_s4_*}) echo "$path";; esac
 done > "$OUT/.mbpo_ot_list"
 while read -r path; do
   echo " $(basename "$path")"; fetch "$MB" dor-runs "$path" "$OUT/mbpo" 2
 done < "$OUT/.mbpo_ot_list"
 
 echo "== Dreamer (head correlation, penalty, seeds 3-4, walker)"
-for r in dmc_cheetah_run_ens5_s0 dmc_cheetah_run_ens5_s1 dmc_cheetah_run_ens5_s2 \
-         dmc_cheetah_run_s3 dmc_cheetah_run_s4 dmc_walker_walk_s0 dmc_walker_walk_s1 dmc_walker_walk_s2; do
+for r in ${DR_RUNS:-dmc_walker_run_s0 dmc_walker_run_s1 dmc_walker_run_s2 dmc_walker_walk_s0 dmc_walker_walk_s1 dmc_walker_walk_s2}; do
   echo " $r"
   while read -r kind path; do
     n=$(basename "$path")

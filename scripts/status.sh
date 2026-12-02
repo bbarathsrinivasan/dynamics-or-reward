@@ -26,7 +26,7 @@ done
 echo
 echo "################ MBPO (profile $MB, volume dor-runs) ################"
 echo "-- training runs (last epoch / 100, eval files)"
-for r in cheetahsh_s0 cheetahsh_s1 cheetahsh_s2 cheetah_s3 cheetah_s4; do
+for r in cheetahsm_s0 cheetahsm_s1 cheetahsm_s2; do
   if MODAL_PROFILE=$MB modal volume get --force dor-runs runs/$r/metrics.csv $T/m.csv >/dev/null 2>&1; then
     ep=$(tail -n 1 $T/m.csv | cut -d, -f1)
     nev=$(MODAL_PROFILE=$MB modal volume ls dor-runs runs/$r/eval 2>/dev/null | grep -c "\.json")
@@ -45,17 +45,11 @@ check_ot() {  # run-list epochs tags
     echo "   $d: $s"
   done; done; done
 }
-check_ot "walker_s0 walker_s1" "20 50 100" "det_ens det_single"
-check_ot "cheetahsh_s0 cheetahsh_s1 cheetahsh_s2" "20 50 100" "det_ens"
+check_ot "cheetahsm_s0 cheetahsm_s1 cheetahsm_s2" "20 50 100" "det_ens"
 check_ot "cheetah_s3 cheetah_s4" "20 50 100" "det_ens det_single single_dp1"
 
 echo
 echo "################ DREAMER (profile $DR, volume deeprl-runs) ################"
-echo "-- head-error correlation (E2)"
-for s in 0 1 2; do for st in 25024 100000 500000; do
-  f=dmc_cheetah_run_ens5_s$s/head_corr_$st.json
-  MODAL_PROFILE=$DR modal volume ls deeprl-runs dmc_cheetah_run_ens5_s$s 2>/dev/null | grep -q "head_corr_$st.json" && echo "   $f: done" || echo "   $f: missing"
-done; done
 check_dr() {  # run-prefix seeds steps suffix
   for s in $2; do for st in $3; do
     d=$1_s$s/overtrain_${st}_lr1_cellc$4
@@ -65,10 +59,8 @@ check_dr() {  # run-prefix seeds steps suffix
     echo "   $d: $s2"
   done; done
 }
-echo "-- disagreement penalty on the 5-head agent (E3)"
-check_dr dmc_cheetah_run_ens5 "0 1 2" "100000 500000" _dp1
-echo "-- cheetah seeds 3-4"
-check_dr dmc_cheetah_run "3 4" "25024 50016 100000 500000" ""
-echo "-- walker-walk"
-check_dr dmc_walker_walk "0 1 2" "25024 100000 500000" ""
+echo "-- walker-run (D3)"
+check_dr dmc_walker_run "0 1 2" "25024 100000 500000" ""
+echo "-- walker-walk at 50k (D3)"
+check_dr dmc_walker_walk "0 1 2" "50016" ""
 rm -rf $T
