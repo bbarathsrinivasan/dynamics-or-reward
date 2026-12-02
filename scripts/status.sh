@@ -16,7 +16,14 @@ try:
     apps = json.load(sys.stdin)
 except Exception:
     apps = []
-live = [a for a in apps if "stopped" not in str(a.get("State", a.get("state", ""))).lower()]
+def busy(a):  # deployed apps with no tasks (web endpoints, old homework apps) are idle, not runs
+    st = str(a.get("State", a.get("state", ""))).lower()
+    try:
+        n = int(a.get("Tasks", a.get("tasks", 0)) or 0)
+    except ValueError:
+        n = 0
+    return "stopped" not in st and ("ephemeral" in st or n > 0)
+live = [a for a in apps if busy(a)]
 for a in live:
     print("   " + "  |  ".join(str(v) for v in a.values()))
 print("   (nothing running)" if not live else f"   {len(live)} app(s) live")
