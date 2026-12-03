@@ -63,12 +63,49 @@ def disagreement(dyn, rew, S, A, S2, dyn_idx, rew_idx):
     return u_dyn, u_rew
 
 
+class BankDistance:
+    """Distance from (featurized) states to the nearest real state in a bank, in units of the bank's own median
+    leave-one-out nearest-neighbour distance (1 = as far from the data as real states are from each other).
+    Features are standardised per dimension. Mirrors the Dreamer distance-to-data penalty (dreamer-exploitation
+    analysis/overtrain.py), without the PCA step: MBPO states are low-dimensional."""
+
+    def __init__(self, S, max_bank=20_000, chunk=4096, seed=0):
+        S = torch.as_tensor(S, dtype=torch.float32)
+        if len(S) > max_bank:
+            g = torch.Generator(device=S.device).manual_seed(seed)
+            S = S[torch.randperm(len(S), generator=g, device=S.device)[:max_bank]]
+        Z = featurize(S)
+        self.mu = Z.mean(0, keepdim=True)
+        self.sd = Z.std(0, keepdim=True).clamp_min(1e-6)
+        self.B = (Z - self.mu) / self.sd
+        self.b2 = (self.B ** 2).sum(1)
+        self.chunk = chunk
+        self.d0 = float(self._nn(self.B, exclude_self=True).median().clamp_min(1e-8))
+
+    @torch.no_grad()
+    def _nn(self, X, exclude_self=False):
+        out = []
+        for i in range(0, X.shape[0], self.chunk):
+            x = X[i:i + self.chunk]
+            d2 = (x ** 2).sum(1, keepdim=True) + self.b2[None] - 2 * x @ self.B.T
+            if exclude_self:
+                r = torch.arange(x.shape[0], device=X.device)
+                d2[r, i + r] = float("inf")
+            out.append(d2.min(1).values.clamp_min(0).sqrt())
+        return torch.cat(out) if out else torch.zeros(0, device=X.device)
+
+    @torch.no_grad()
+    def __call__(self, S):
+        return self._nn((featurize(S) - self.mu) / self.sd) / self.d0
+
+
 @torch.no_grad()
-def penalized_rollouts(cfg, sac, dyn, rew, start_buf, model_buf, k, dyn_idx, rew_idx, dyn_penalty=0.0, rew_penalty=0.0, trunc_udyn=0.0):
+def penalized_rollouts(cfg, sac, dyn, rew, start_buf, model_buf, k, dyn_idx, rew_idx, dyn_penalty=0.0, rew_penalty=0.0, trunc_udyn=0.0,
+                       dist_penalty=0.0, bank_dist=None):
     """MBPO branched rollouts (identical to dor.mbpo.branched_rollouts when all fixes are off) with optional
     disagreement penalties on the reward and disagreement-based truncation. Returns rollout statistics."""
     S = start_buf.sample(cfg.rollout_batch)[0]
-    ud_sum = ur_sum = 0.0
+    ud_sum = ur_sum = dist_sum = 0.0
     n_tot = n_cut = 0
     for _ in range(k):
         A, _ = sac.actor(featurize(S))
@@ -83,12 +120,17 @@ def penalized_rollouts(cfg, sac, dyn, rew, start_buf, model_buf, k, dyn_idx, rew
             n_cut += int(cut.sum())
             ok = ok & ~cut
         R = R - dyn_penalty * u_dyn - rew_penalty * u_rew
+        if bank_dist is not None:
+            dist = bank_dist(S2c)
+            dist_sum += float(dist[ok].sum())
+            if dist_penalty:
+                R = R - dist_penalty * (dist - 1).clamp_min(0)
         model_buf.add(S[ok], A[ok], R[ok], S2[ok])
         S = S2[ok]
         if len(S) == 0:
             break
     n = max(n_tot, 1)
-    return {"u_dyn": ud_sum / n, "u_rew": ur_sum / n, "trunc_frac": n_cut / n}
+    return {"u_dyn": ud_sum / n, "u_rew": ur_sum / n, "trunc_frac": n_cut / n, "dist": dist_sum / n if bank_dist is not None else float("nan")}
 
 
 @torch.no_grad()
@@ -141,7 +183,7 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
               real_ratio=0.0, fresh=False, n_starts=50, horizon=1000, start_sources=("reset", "buffer"), seed=0, device="auto",
               start_bank="buffer", bank_refresh=0, bank_eps=10, bank_len=1000, dyn_elites=0, rew_elites=0, elite_rank=0,
               dyn_penalty=0.0, rew_penalty=0.0, trunc_udyn=0.0, det_horizon=200,
-              refit="none", refit_shared_layers=-1, refit_epochs=200, refit_patience=10):
+              refit="none", refit_shared_layers=-1, refit_epochs=200, refit_patience=10, dist_penalty=0.0, dist_log=False):
     device = torch.device("cuda" if device == "auto" and torch.cuda.is_available() else ("cpu" if device == "auto" else device))
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -175,6 +217,7 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
     env_buf = ReplayBuffer(len(d["S"]), device)
     env_buf.add(d["S"], d["A"], d["R"], d["S2"])
     model_buf = ReplayBuffer(rollout_batch * k, device)
+    bank_dist = BankDistance(env_buf.all()[0], seed=seed) if (dist_penalty or dist_log) else None
     true_env = StateEnv(cfg.task, seed=cfg.seed + 5000, episode_len=1000)
     ldyn, lrew = LearnedDynamics(dyn, device), LearnedReward(rew, device)
     assert start_bank in ("buffer", "policy"), start_bank
@@ -196,18 +239,19 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
                 start_bank=start_bank, bank_refresh=bank_refresh, bank_eps=bank_eps, bank_len=bank_len, start_sources=list(start_sources),
                 dyn_elites=dyn_elites, rew_elites=rew_elites, elite_rank=elite_rank, dyn_members=dyn_members, rew_members=rew_members,
                 dyn_penalty=dyn_penalty, rew_penalty=rew_penalty, trunc_udyn=trunc_udyn, det_horizon=det_horizon,
+                dist_penalty=dist_penalty, dist_log=dist_log, bank_d0=bank_dist.d0 if bank_dist else None,
                 full_dyn_elites=[int(i) for i in full_dyn_idx], full_rew_elites=[int(i) for i in full_rew_idx], **refit_stats)
     with open(os.path.join(out_dir, "config.json"), "w") as f:
         json.dump(info, f, indent=2)
     csv_path = os.path.join(out_dir, "metrics.csv")
     cols = ["updates", "q_loss", "alpha", "imag_reward_mean", "imag_state_absmax", "minutes", "bank_return", "bank_refreshes",
-                                                                                          "roll_udyn", "roll_urew", "roll_trunc_frac"] + [f"{c}_{s}" for s in start_sources for c in ("A", "B", "C", "D", "dynamics", "reward", "total", "dis_dyn", "dis_rew")]
+                                                                                          "roll_udyn", "roll_urew", "roll_trunc_frac", "roll_dist"] + [f"{c}_{s}" for s in start_sources for c in ("A", "B", "C", "D", "dynamics", "reward", "total", "dis_dyn", "dis_rew")]
     with open(csv_path, "w", newline="") as f:
         csv.writer(f).writerow(cols)
 
     def evaluate(u, q_loss, alpha, stats):
         row = [u, q_loss, alpha, stats[0], stats[1], (time.time() - t0) / 60, bank["ret"], bank["n"],
-               rstats.get("u_dyn", float("nan")), rstats.get("u_rew", float("nan")), rstats.get("trunc_frac", float("nan"))]
+               rstats.get("u_dyn", float("nan")), rstats.get("u_rew", float("nan")), rstats.get("trunc_frac", float("nan")), rstats.get("dist", float("nan"))]
         line = f"upd {u:7d} "
         for src in start_sources:
             if src == "bank":
@@ -239,7 +283,8 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
         if (u - 1) % refresh_every == 0:
             model_buf.n, model_buf.ptr = 0, 0
             rstats = penalized_rollouts(cfg, sac, dyn, rew, env_buf if start_bank == "buffer" else bank["buf"], model_buf, k,
-                                        full_dyn_idx, full_rew_idx, dyn_penalty, rew_penalty, trunc_udyn)
+                                        full_dyn_idx, full_rew_idx, dyn_penalty, rew_penalty, trunc_udyn,
+                                        dist_penalty, bank_dist)
             Sm, _, Rm, _ = model_buf.all()
             stats = (float(Rm.mean()), float(Sm.abs().max()))
         Sm, Am, Rm, S2m = model_buf.sample(cfg.batch_size - n_real)

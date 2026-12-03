@@ -83,3 +83,28 @@ def test_fixes_and_detector(tiny_run, tmp_path):
               start_sources=("reset", "buffer"), device="cpu", dyn_elites=1, dyn_penalty=0.5, rew_penalty=0.5, trunc_udyn=5.0)
     rows = list(csv.DictReader(open(os.path.join(out, "metrics.csv"))))
     assert float(rows[-1]["roll_udyn"]) > 0 and float(rows[-1]["dis_dyn_reset"]) > 0 and np.isfinite(float(rows[-1]["dis_rew_buffer"]))
+
+
+def test_bank_distance_units():
+    import torch
+    from dor import features as F
+    from dor.overtrain import BankDistance
+    F.set_task("cheetah-run")
+    g = torch.Generator().manual_seed(0)
+    S = torch.randn(2000, F.STATE_DIM, generator=g)
+    bd = BankDistance(S, max_bank=1000)
+    near = bd(S[:200] + 1e-4)  # bank points (or their neighbours): about the bank's own spacing or less
+    far = bd(S[:200] + 50.0)
+    assert float(near.median()) < 1.5 and float(far.min()) > 5.0
+
+
+def test_distance_penalty_runs_and_logs(tiny_run, tmp_path):
+    d, _ = tiny_run
+    out = str(tmp_path / "ot_dist")
+    overtrain(d, 1, out, k=2, updates=20, eval_every=20, refresh_every=10, rollout_batch=100, n_starts=3, horizon=10,
+              device="cpu", dist_penalty=10.0)
+    rows = list(csv.DictReader(open(os.path.join(out, "metrics.csv"))))
+    assert np.isfinite(float(rows[-1]["roll_dist"])) and float(rows[-1]["roll_dist"]) > 0
+    import json
+    cfg = json.load(open(os.path.join(out, "config.json")))
+    assert cfg["dist_penalty"] == 10.0 and cfg["bank_d0"] > 0

@@ -52,8 +52,15 @@ check_ot() {  # run-list epochs tags
     echo "   $d: $s"
   done; done; done
 }
-check_ot "cheetahsm_s0 cheetahsm_s1 cheetahsm_s2" "20 50 100" "det_ens"
-check_ot "cheetah_s3 cheetah_s4" "20 50 100" "det_ens det_single single_dp1"
+echo "-- training runs, extra seeds (P2)"
+for r in cheetahsh_s3 cheetahsh_s4 cheetahsm_s3 cheetahsm_s4; do
+  MODAL_PROFILE=$MB modal volume get --force dor-runs runs/$r/metrics.csv $T/m.csv >/dev/null 2>&1 \
+    && echo "   $r: epoch $(tail -n 1 $T/m.csv | cut -d, -f1)" || echo "   $r: not started"
+done
+check_ot "cheetahsh_s3 cheetahsh_s4 cheetahsm_s3 cheetahsm_s4" "20 50 100" "det_ens"
+echo "-- distance penalty (overnight Dec 3)"
+check_ot "cheetah_s0 cheetah_s1 cheetah_s2 cheetah_s3 cheetah_s4" "20 50" "single_dist10 single_dist3 ens_dist10 single_distlog"
+check_ot "walker_s0 walker_s1" "20 50" "single_dist10"
 
 echo
 echo "################ DREAMER (profile $DR, volume deeprl-runs) ################"
@@ -66,8 +73,8 @@ check_dr() {  # run-prefix seeds steps suffix
     echo "   $d: $s2"
   done; done
 }
-echo "-- walker-run (D3)"
-check_dr dmc_walker_run "0 1 2" "25024 100000 500000" ""
-echo "-- walker-walk at 50k (D3)"
-check_dr dmc_walker_walk "0 1 2" "50016" ""
+echo "-- distance penalty (Dec 3)"
+check_dr dmc_cheetah_run "0 1 2 3 4" "25024 100000" _dist10
+check_dr dmc_cheetah_run "3 4" "500000" _dist10
+check_dr dmc_walker_walk "0 1 2" "25024 100000" _dist10
 rm -rf $T
