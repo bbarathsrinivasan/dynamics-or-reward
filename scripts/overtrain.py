@@ -47,10 +47,12 @@ p.add_argument("--dist_penalty", type=float, default=0.0,
                help="fix A4: subtract lambda * max(d - 1, 0) from imagined rewards, d = distance of the imagined state to the "
                     "nearest real buffer state in units of the buffer's own nearest-neighbour spacing")
 p.add_argument("--dist_log", action="store_true", help="log that distance (roll_dist) without penalising")
+p.add_argument("--dist_quantile", type=float, default=0.0,
+               help="calibrate: 1 = this quantile of the starting policy's imagined-state distances (0 = real-data spacing)")
 p.add_argument("--device", default="auto")
 a = p.parse_args()
 overtrain(a.run_dir, a.epoch, a.out_dir, a.k, a.updates, a.eval_every, a.refresh_every, a.rollout_batch, a.real_ratio, a.fresh,
           a.n_starts, a.horizon, tuple(a.start_sources.split(",")), a.seed, a.device,
           a.start_bank, a.bank_refresh, a.bank_eps, a.bank_len, a.dyn_elites, a.rew_elites, a.elite_rank,
           a.dyn_penalty, a.rew_penalty, a.trunc_udyn, a.det_horizon, a.refit, a.refit_shared_layers, a.refit_epochs, a.refit_patience,
-          a.dist_penalty, a.dist_log)
+          a.dist_penalty, a.dist_log, a.dist_quantile)

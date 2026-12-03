@@ -100,6 +100,26 @@ class BankDistance:
 
 
 @torch.no_grad()
+def calibrate_bank_distance(cfg, sac, dyn, start_buf, bank_dist, k, q):
+    """Rescale bank_dist so that 1 = the q-quantile of the distance of the STARTING policy's own imagined states.
+    The penalty then only hits states farther from the data than the frozen model's normal rollouts already are
+    (in MBPO those sit at about 2x the real data's spacing, so the uncalibrated threshold of 1 penalises everything)."""
+    S = start_buf.sample(cfg.rollout_batch)[0]
+    ds = []
+    for _ in range(k):
+        A, _ = sac.actor(featurize(S))
+        S2 = dyn.sample(S, A)
+        ok = torch.isfinite(S2).all(-1) & (S2.abs().max(-1).values < 1e3)
+        if not ok.any():
+            break
+        ds.append(bank_dist(S2[ok]))
+        S = S2[ok]
+    tau = float(torch.quantile(torch.cat(ds)[:1_000_000], q)) if ds else 1.0
+    bank_dist.d0 *= tau
+    return tau
+
+
+@torch.no_grad()
 def penalized_rollouts(cfg, sac, dyn, rew, start_buf, model_buf, k, dyn_idx, rew_idx, dyn_penalty=0.0, rew_penalty=0.0, trunc_udyn=0.0,
                        dist_penalty=0.0, bank_dist=None):
     """MBPO branched rollouts (identical to dor.mbpo.branched_rollouts when all fixes are off) with optional
@@ -183,7 +203,8 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
               real_ratio=0.0, fresh=False, n_starts=50, horizon=1000, start_sources=("reset", "buffer"), seed=0, device="auto",
               start_bank="buffer", bank_refresh=0, bank_eps=10, bank_len=1000, dyn_elites=0, rew_elites=0, elite_rank=0,
               dyn_penalty=0.0, rew_penalty=0.0, trunc_udyn=0.0, det_horizon=200,
-              refit="none", refit_shared_layers=-1, refit_epochs=200, refit_patience=10, dist_penalty=0.0, dist_log=False):
+              refit="none", refit_shared_layers=-1, refit_epochs=200, refit_patience=10, dist_penalty=0.0, dist_log=False,
+              dist_quantile=0.0):
     device = torch.device("cuda" if device == "auto" and torch.cuda.is_available() else ("cpu" if device == "auto" else device))
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -218,6 +239,7 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
     env_buf.add(d["S"], d["A"], d["R"], d["S2"])
     model_buf = ReplayBuffer(rollout_batch * k, device)
     bank_dist = BankDistance(env_buf.all()[0], seed=seed) if (dist_penalty or dist_log) else None
+    dist_tau = calibrate_bank_distance(cfg, sac, dyn, env_buf, bank_dist, k, dist_quantile) if (bank_dist and dist_quantile > 0) else None
     true_env = StateEnv(cfg.task, seed=cfg.seed + 5000, episode_len=1000)
     ldyn, lrew = LearnedDynamics(dyn, device), LearnedReward(rew, device)
     assert start_bank in ("buffer", "policy"), start_bank
@@ -239,7 +261,8 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
                 start_bank=start_bank, bank_refresh=bank_refresh, bank_eps=bank_eps, bank_len=bank_len, start_sources=list(start_sources),
                 dyn_elites=dyn_elites, rew_elites=rew_elites, elite_rank=elite_rank, dyn_members=dyn_members, rew_members=rew_members,
                 dyn_penalty=dyn_penalty, rew_penalty=rew_penalty, trunc_udyn=trunc_udyn, det_horizon=det_horizon,
-                dist_penalty=dist_penalty, dist_log=dist_log, bank_d0=bank_dist.d0 if bank_dist else None,
+                dist_penalty=dist_penalty, dist_log=dist_log, dist_quantile=dist_quantile, dist_tau=dist_tau,
+                bank_d0=bank_dist.d0 if bank_dist else None,
                 full_dyn_elites=[int(i) for i in full_dyn_idx], full_rew_elites=[int(i) for i in full_rew_idx], **refit_stats)
     with open(os.path.join(out_dir, "config.json"), "w") as f:
         json.dump(info, f, indent=2)

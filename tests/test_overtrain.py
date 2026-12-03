@@ -108,3 +108,15 @@ def test_distance_penalty_runs_and_logs(tiny_run, tmp_path):
     import json
     cfg = json.load(open(os.path.join(out, "config.json")))
     assert cfg["dist_penalty"] == 10.0 and cfg["bank_d0"] > 0
+
+
+def test_calibrated_distance_penalty(tiny_run, tmp_path):
+    d, _ = tiny_run
+    out = str(tmp_path / "ot_distq")
+    overtrain(d, 1, out, k=2, updates=20, eval_every=20, refresh_every=10, rollout_batch=100, n_starts=3, horizon=10,
+              device="cpu", dist_penalty=1.0, dist_quantile=0.9)
+    import json
+    cfg = json.load(open(os.path.join(out, "config.json")))
+    assert cfg["dist_tau"] > 0 and cfg["dist_quantile"] == 0.9
+    rows = list(csv.DictReader(open(os.path.join(out, "metrics.csv"))))
+    assert np.isfinite(float(rows[-1]["roll_dist"]))
