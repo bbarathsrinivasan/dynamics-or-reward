@@ -20,6 +20,7 @@ from dor.env import StateEnv
 from dor import features as F
 from dor.features import featurize
 from dor.models import DynamicsModel, RewardModel
+from dor.distance import BankDistance, calibrate_bank_distance
 from dor.sac import SAC
 
 
@@ -78,19 +79,29 @@ def rollout_len(cfg, epoch):
 
 
 @torch.no_grad()
-def branched_rollouts(cfg, sac, dyn, rew, env_buf, model_buf, k):
-    """MBPO: branch k-step rollouts from real replay states, picking a random elite per step."""
+def branched_rollouts(cfg, sac, dyn, rew, env_buf, model_buf, k, bank_dist=None):
+    """MBPO: branch k-step rollouts from real replay states, picking a random elite per step.
+    With bank_dist and cfg.dist_penalty > 0, imagined rewards pay the distance-to-data penalty.
+    Returns the mean distance of the imagined states to the real data (nan without bank_dist)."""
     S = env_buf.sample(cfg.rollout_batch)[0]
+    dsum, n = 0.0, 0
     for _ in range(k):
         feat = featurize(S)
         A, _ = sac.actor(feat)
         S2 = dyn.sample(S, A)
         R = rew.predict(S, A, S2)
         ok = torch.isfinite(S2).all(-1) & (S2.abs().max(-1).values < 1e3)  # drop blown-up imagined states
+        if bank_dist is not None and ok.any():
+            d = bank_dist(S2[ok])
+            dsum, n = dsum + float(d.sum()), n + int(ok.sum())
+            if cfg.dist_penalty > 0:
+                R = R.clone()
+                R[ok] = R[ok] - cfg.dist_penalty * (d - 1).clamp_min(0).to(R.dtype)
         model_buf.add(S[ok], A[ok], R[ok], S2[ok])
         S = S2[ok]
         if len(S) == 0:
             break
+    return dsum / n if n else float("nan")
 
 
 def evaluate_real(cfg, sac, env, episodes):
@@ -126,7 +137,7 @@ def train(cfg: Config):
     model_buf = ReplayBuffer(cfg.rollout_batch * cfg.rollout_len_max * cycles_per_epoch * cfg.model_retain_epochs, device)
 
     csv_path = os.path.join(cfg.out_dir, "metrics.csv")
-    cols = ["epoch", "env_steps", "train_return", "eval_return", "dyn_val_mse", "rew_val_mse", "rollout_len", "model_buf", "q_loss", "alpha", "minutes", "dyn_err_corr"]
+    cols = ["epoch", "env_steps", "train_return", "eval_return", "dyn_val_mse", "rew_val_mse", "rollout_len", "model_buf", "q_loss", "alpha", "minutes", "dyn_err_corr", "roll_dist", "dist_tau"]
     if found:
         ck = torch.load(found[1], map_location=device, weights_only=False)
         sac.load_state_dict(ck["sac"])
@@ -149,6 +160,7 @@ def train(cfg: Config):
     s, ep_ret, last_train_ret = env.reset(), 0.0, float("nan")
     dm, rm, sac_info = {"val_mse_raw": float("nan")}, {"val_mse_raw": float("nan")}, {"q_loss": float("nan"), "alpha": float("nan")}
     k = cfg.rollout_len_min
+    roll_dist, dist_tau = float("nan"), float("nan")
     for step in range(start_ep * cfg.epoch_steps, total):
         epoch = step // cfg.epoch_steps
         if step >= cfg.init_steps and (step - cfg.init_steps) % cfg.model_train_freq == 0:
@@ -157,7 +169,11 @@ def train(cfg: Config):
             dm = dyn.fit(S, A, S2, **kw)
             rm = rew.fit(S, A, S2, R, **kw)
             k = rollout_len(cfg, epoch)
-            branched_rollouts(cfg, sac, dyn, rew, env_buf, model_buf, k)
+            bank = None
+            if cfg.dist_penalty > 0:
+                bank = BankDistance(S, seed=cfg.seed + step)
+                dist_tau = calibrate_bank_distance(cfg, sac, dyn, env_buf, bank, k, cfg.dist_quantile)
+            roll_dist = branched_rollouts(cfg, sac, dyn, rew, env_buf, model_buf, k, bank)
 
         if step < cfg.init_steps:
             a = rng.uniform(-1, 1, size=F.ACT_DIM)
@@ -181,10 +197,10 @@ def train(cfg: Config):
         if (step + 1) % cfg.epoch_steps == 0:
             ep = (step + 1) // cfg.epoch_steps
             ev = evaluate_real(cfg, sac, eval_env, cfg.eval_episodes)
-            row = [ep, step + 1, last_train_ret, ev, dm["val_mse_raw"], rm["val_mse_raw"], k, model_buf.n, float(sac_info["q_loss"]), float(sac_info["alpha"]), (time.time() - t0) / 60, float(dm.get("elite_error_corr", float("nan")))]
+            row = [ep, step + 1, last_train_ret, ev, dm["val_mse_raw"], rm["val_mse_raw"], k, model_buf.n, float(sac_info["q_loss"]), float(sac_info["alpha"]), (time.time() - t0) / 60, float(dm.get("elite_error_corr", float("nan"))), roll_dist, dist_tau]
             with open(csv_path, "a", newline="") as f:
                 csv.writer(f).writerow(row)
-            print(f"epoch {ep:4d} step {step + 1:7d} train {last_train_ret:8.1f} eval {ev:8.1f} dyn_mse {dm['val_mse_raw']:.2e} rew_mse {rm['val_mse_raw']:.2e} k {k} ({row[-2]:.1f} min, err corr {row[-1]:.3f})", flush=True)
+            print(f"epoch {ep:4d} step {step + 1:7d} train {last_train_ret:8.1f} eval {ev:8.1f} dyn_mse {dm['val_mse_raw']:.2e} rew_mse {rm['val_mse_raw']:.2e} k {k} ({row[-4]:.1f} min, err corr {row[-3]:.3f}, dist {row[-2]:.2f})", flush=True)
             if ep % cfg.ckpt_every == 0 or ep == cfg.epochs:
                 save_checkpoint(os.path.join(cfg.out_dir, f"ckpt_{ep:04d}.pt"), cfg, sac, dyn, rew, ep, step + 1)
                 env_buf.save(os.path.join(cfg.out_dir, f"buffer_{ep:04d}.npz"))

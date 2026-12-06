@@ -44,6 +44,11 @@ class Config:
     batch_size: int = 256
     utd: int = 10  # SAC updates per real env step
     real_ratio: float = 0.05
+    # distance-to-data penalty during training (0 = off): imagined reward minus dist_penalty * max(d - 1, 0), where d is the
+    # distance of the imagined next state to the nearest real state, rescaled at every model refit so that 1 = the
+    # dist_quantile of the current policy's own imagined states (only the farthest ones are penalised)
+    dist_penalty: float = 0.0
+    dist_quantile: float = 0.9
 
 
 def parse_args(argv=None) -> Config:

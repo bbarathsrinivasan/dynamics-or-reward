@@ -79,3 +79,13 @@ def test_resume_continues_from_latest_checkpoint(tmp_path):
     assert len(np.load(os.path.join(tmp_path, "buffer_0003.npz"))["S"]) == 600
     with open(os.path.join(tmp_path, "metrics.csv")) as f:
         assert [int(r[0]) for r in list(csv.reader(f))[1:]] == [1, 2, 3]
+
+
+def test_training_with_distance_penalty(tmp_path):
+    import csv
+    cfg = Config(task="cartpole-swingup", out_dir=str(tmp_path), epochs=2, epoch_steps=200, episode_len=100, init_steps=100,
+                 ckpt_every=1, model_train_freq=100, model_max_epochs=2, rollout_batch=200, rollout_len_max=3,
+                 sac_hidden=32, model_hidden=32, utd=1, batch_size=32, device="cpu", dist_penalty=1.0, dist_quantile=0.9)
+    train(cfg)
+    rows = list(csv.DictReader(open(os.path.join(tmp_path, "metrics.csv"))))
+    assert len(rows) == 2 and float(rows[-1]["roll_dist"]) > 0 and float(rows[-1]["dist_tau"]) > 0
