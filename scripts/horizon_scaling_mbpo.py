@@ -7,6 +7,7 @@ and                       <run>_e<epoch>_k<k>_<tag>/horizon/u<updates>.json  (fr
 Per run, over H = 3..15 (the window used for Dreamer):
   exp_*  slope of log mean|error of the H-step return| against log H (independent errors: 1.5 dynamics, 0.5 reward; one sign: 2 and 1)
   coh_*  |mean error| / mean |error| over start states at H = 15 (1 = every start has the same sign)
+  sgn_*  the same with its sign (+1 = over-optimistic from every start, -1 = pessimistic from every start)
   gap    D - A at H = 100
 """
 import argparse, csv, glob, json, os, re
@@ -33,6 +34,7 @@ for root in a.roots:
         for n, e in (("dyn", .5 * ((C - A) + (D - B))), ("rew", B - A)):
             r[f"exp_{n}"] = float(np.polyfit(np.log(h), np.log(np.abs(e[2:15]).mean(1)), 1)[0])
             r[f"coh_{n}"] = float(abs(e[14].mean()) / np.abs(e[14]).mean())
+            r[f"sgn_{n}"] = float(e[14].mean() / np.abs(e[14]).mean())
         r["gap"] = float((D - A)[min(99, len(A) - 1)].mean())
         rows.append(r)
 if not rows:
@@ -51,6 +53,6 @@ for r in rows:
     if r["kind"] == "frozen":
         fz[(r["task"], r["epoch"], r["model"], r["seed"])][r["updates"]] = r
 pairs = [(d[min(d)], d[max(d)]) for d in fz.values() if len(d) > 1]
-for c in ("exp_dyn", "coh_dyn", "exp_rew", "coh_rew") if pairs else ():
+for c in ("exp_dyn", "coh_dyn", "sgn_dyn", "exp_rew", "coh_rew", "sgn_rew") if pairs else ():
     print(f"frozen {c}: start {np.mean([x[c] for x, _ in pairs]):.2f} -> end {np.mean([y[c] for _, y in pairs]):.2f}, "
           f"raised in {sum(y[c] > x[c] for x, y in pairs)}/{len(pairs)}")

@@ -32,11 +32,12 @@ for (t, c, s, u), f in sorted(runs.items()):
     for n, e in (("dyn_split", .5 * ((C - A) + (D - B))), ("dyn_replay", C - Rp), ("rew_real", B - A)):
         r[f"exp_{n}"] = np.polyfit(np.log(h), np.log(np.abs(e[2:15]).mean(1)), 1)[0]
         r[f"coh_{n}"] = abs(e[14].mean()) / np.abs(e[14]).mean()
+        r[f"sgn_{n}"] = e[14].mean() / np.abs(e[14]).mean()  # signed: +1 = the model is over-optimistic from every start
     rows.append(r)
 df = pd.DataFrame(rows); df.to_csv(f"{a.out}/error_coherence.csv", index=False)
 w = df.pivot(index=["task", "ckpt", "seed"], columns="updates")
 print(f"{len(w)} agents")
 for n in ("dyn_split", "dyn_replay", "rew_real"):
-    for q in ("exp", "coh"):
+    for q in ("exp", "coh", "sgn"):
         b, e = w[(f"{q}_{n}", 0)], w[(f"{q}_{n}", 32000)]
         print(f"{q}_{n:11s} before {b.mean():.2f} (sd {b.std():.2f})  after {e.mean():.2f} (sd {e.std():.2f})  raised in {(e > b).sum()}/{len(w)}")
