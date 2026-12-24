@@ -23,29 +23,33 @@ from dor.mbpo import load_checkpoint
 from dor.oracle import LearnedDynamics, LearnedReward, OracleDynamics, OracleReward
 
 
-def run_cells(policy, dyn, rew, true_env, starts, horizon, gamma=1.0, seed=0, deterministic=False):
-    """policy.act(S, eps, deterministic); dyn.sample(S, A, gen); rew.predict(S, A, S2, gen?)."""
+def run_cells(policy, dyn, rew, true_env, starts, horizon, gamma=1.0, seed=0, deterministic=False, per_step=False):
+    """policy.act(S, eps, deterministic); dyn.sample(S, A, gen); rew.predict(S, A, S2, gen?).
+    per_step=True also returns the undiscounted rewards of every step: (returns, {cell: [horizon, N]})."""
     N = len(starts)
     rng = np.random.default_rng(seed)
     eps = rng.standard_normal((horizon, N, F.ACT_DIM))  # shared policy noise
     gen = None if not hasattr(dyn, "model") else torch.Generator(device=dyn.device).manual_seed(seed)
     ret = {c: np.zeros(N) for c in "ABCD"}
+    steps = {c: np.zeros((horizon, N)) for c in "ABCD"}
     s_real, s_imag = starts.copy(), starts.copy()
     for t in range(horizon):
         w = gamma**t
         # real trajectory -> cells A (true reward) and B (reward model)
         a = policy.act(s_real, eps[t], deterministic)
         s2, r_true = true_env.sim_step_batch(s_real, a)
-        ret["A"] += w * r_true
-        ret["B"] += w * _predict(rew, s_real, a, s2, gen)
+        steps["A"][t] = r_true
+        steps["B"][t] = _predict(rew, s_real, a, s2, gen)
         s_real = s2
         # imagined trajectory -> cells C (true reward on imagined state) and D (reward model)
         a = policy.act(s_imag, eps[t], deterministic)
         s2 = dyn.sample(s_imag, a, gen)
-        ret["C"] += w * true_env.reward_batch(s2, a)
-        ret["D"] += w * _predict(rew, s_imag, a, s2, gen)
+        steps["C"][t] = true_env.reward_batch(s2, a)
+        steps["D"][t] = _predict(rew, s_imag, a, s2, gen)
         s_imag = s2
-    return ret
+        for c in "ABCD":
+            ret[c] += w * steps[c][t]
+    return (ret, steps) if per_step else ret
 
 
 def _predict(rew, S, A, S2, gen):

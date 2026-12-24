@@ -120,3 +120,31 @@ def test_calibrated_distance_penalty(tiny_run, tmp_path):
     assert cfg["dist_tau"] > 0 and cfg["dist_quantile"] == 0.9
     rows = list(csv.DictReader(open(os.path.join(out, "metrics.csv"))))
     assert np.isfinite(float(rows[-1]["roll_dist"]))
+
+
+def test_horizon_eval_saves_steps_and_policy(tiny_run, tmp_path):
+    import json
+    import torch
+    d, _ = tiny_run
+    out = str(tmp_path / "ot")
+    overtrain(d, 1, out, k=2, updates=40, eval_every=30, refresh_every=20, rollout_batch=100, n_starts=3, horizon=10,
+              start_sources=("reset",), device="cpu", horizon_eval=7)
+    for u in (0, 10, 40):
+        r = json.load(open(os.path.join(out, "horizon", f"u{u:07d}.json")))
+        assert np.array(r["steps"]["D"]).shape == (7, 100) and np.isfinite(r["steps"]["A"]).all()
+        assert torch.load(os.path.join(out, f"policy_{u:07d}.pt"), weights_only=False)["updates"] == u
+
+
+def test_per_step_rewards_add_up_to_the_returns():
+    import torch
+    from dor.env import StateEnv, sample_reset_states
+    from dor.evaluate import run_cells
+    from dor.oracle import OracleDynamics, OracleReward
+    from dor.sac import SAC
+    cfg = Config(task="cheetah-run")
+    env = StateEnv("cheetah-run", seed=1)
+    pol = SAC(cfg, torch.device("cpu")).actor
+    st = sample_reset_states("cheetah-run", 4, 0)
+    ret, steps = run_cells(pol, OracleDynamics(env), OracleReward(env), env, st, 15, per_step=True)
+    for c in "ABCD":
+        np.testing.assert_allclose(steps[c].sum(0), ret[c], atol=1e-12)

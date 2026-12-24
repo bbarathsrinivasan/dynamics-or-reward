@@ -149,7 +149,7 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
               start_bank="buffer", bank_refresh=0, bank_eps=10, bank_len=1000, dyn_elites=0, rew_elites=0, elite_rank=0,
               dyn_penalty=0.0, rew_penalty=0.0, trunc_udyn=0.0, det_horizon=200,
               refit="none", refit_shared_layers=-1, refit_epochs=200, refit_patience=10, dist_penalty=0.0, dist_log=False,
-              dist_quantile=0.0):
+              dist_quantile=0.0, horizon_eval=0):
     device = torch.device("cuda" if device == "auto" and torch.cuda.is_available() else ("cpu" if device == "auto" else device))
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -240,10 +240,20 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
             csv.writer(f).writerow(row)
         print(line + f"({row[5]:.1f} min)", flush=True)
 
+    def evaluate_horizon(u):
+        """Per-step cells from states the current policy visits; also keep the policy so it can be re-evaluated later."""
+        from dor.horizon import horizon_cells, save_horizon
+        steps, ret = horizon_cells(cfg, sac.actor, ldyn, lrew, true_env, 100, horizon_eval)
+        save_horizon(os.path.join(out_dir, "horizon", f"u{u:07d}.json"), steps, task=cfg.task, seed=cfg.seed, epoch=epoch, updates=u,
+                     dyn_elites=dyn_elites, policy_return=ret)
+        torch.save({"sac": sac.state_dict(), "updates": u}, os.path.join(out_dir, f"policy_{u:07d}.pt"))
+
     t0 = time.time()
     q_loss, alpha, stats = float("nan"), float("nan"), (float("nan"), float("nan"))
     rstats = {}
     evaluate(0, q_loss, alpha, stats)
+    if horizon_eval:
+        evaluate_horizon(0)
     n_real = int(cfg.batch_size * real_ratio)
     for u in range(1, updates + 1):
         if bank_refresh and u > 1 and (u - 1) % bank_refresh == 0:
@@ -262,3 +272,5 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
         si = sac.update(featurize(Sm), Am, Rm, featurize(S2m))
         if u % eval_every == 0 or u == updates:
             evaluate(u, float(si["q_loss"]), float(si["alpha"]), stats)
+        if horizon_eval and u in (updates // 4, updates):
+            evaluate_horizon(u)
