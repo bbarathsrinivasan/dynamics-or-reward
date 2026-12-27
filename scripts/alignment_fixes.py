@@ -32,3 +32,12 @@ for v in w.index.unique("variant"):
             pr = w.loc["plain"].loc[k].groupby(level=["task", "seed"]).mean()[(q, 32000)].mean()
             print(f"   | plain on the same {len(k)} agents ends at {pr:+.2f}; difference {x.mean():+.2f}, lower in {(x < 0).sum()}/{len(x)} runs, p={sf(x):.3f}", end="")
         print()
+print("\nT5: 5 heads sharing one GRU vs plain, by task (dynamics alignment after 32k updates, same checkpoints and seeds)")
+if "_ens5" in w.index.unique("variant"):
+    a, b = w.loc["_ens5"], w.loc["plain"]; k = a.index.intersection(b.index)
+    for t in k.unique("task"):
+        kk = k[k.get_level_values("task") == t]
+        x = [d.loc[kk, ("dyn", 32000)].groupby(level="seed").mean() for d in (a, b)]
+        print(f"  {t:12s} {len(x[0])} runs: 5 heads {x[0].mean():+.2f}, plain {x[1].mean():+.2f}, per run difference " + ", ".join(f"{v:+.2f}" for v in x[0] - x[1]))
+    x = (a.loc[k, ("dyn", 32000)] - b.loc[k, ("dyn", 32000)]).groupby(level=["task", "seed"]).mean().values
+    print(f"  all {len(x)} runs: difference {x.mean():+.2f}, p={sf(x):.3f}")

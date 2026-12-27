@@ -46,7 +46,7 @@ def perm(a, b):
     return float((1 + sum(abs(q[:n].mean() - q[n:].mean()) >= o - 1e-12 for q in (r.permutation(z) for _ in range(20000)))) / 20001)
 
 
-NAME = dict(single="single model", el2="2 members", el3="3 members", ens="5 members", shared="5 members, shared layers", dist="single + distance penalty")
+NAME = dict(single="single model", el2="2 members", el3="3 members", ens="5 members", shsingle="single model, shared-size net", shared="5 members, shared layers", dist="single + distance penalty")
 print(f"\n{'variant':27s}{'task':10s}{'runs':>5s}{'align before':>14s}{'after':>8s}{'gap H=100':>11s}{'real H=100':>12s}")
 for t in NAME:
     for task in sorted({k[1] for k in V if k[0] == t}):
@@ -82,5 +82,12 @@ ds = by_run("dist"); k = sorted(set(ds) & set(sg))
 if k:
     x = [ds[i][3] - sg[i][3] for i in k]; g = [ds[i][4] - sg[i][4] for i in k]; q = [ds[i][5] - sg[i][5] for i in k]
     print(f"   alignment {np.mean(x):+.2f}, lower in {sum(v < 0 for v in x)}/{len(x)} runs, p={flip(x):.4f}; gap {np.mean(g):+.1f} (p={flip(g):.3f}); real reward {np.mean(q):+.1f} (p={flip(q):.3f})")
+else:
+    print("   no data yet")
+print("T6 (written Dec 27) control for T2: a single member of the shared-layer network")
+ss = by_run("shsingle"); so = by_run("shared"); k = sorted(set(ss) & set(so))
+if k:
+    x = [ss[i][3] - so[i][3] for i in k]
+    print(f"   single {np.mean([ss[i][3] for i in k]):+.2f} vs all 5 shared members {np.mean([so[i][3] for i in k]):+.2f} ({len(k)} runs); single higher in {sum(v > 0 for v in x)}/{len(x)}, p={flip(x):.4f}")
 else:
     print("   no data yet")
