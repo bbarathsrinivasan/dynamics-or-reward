@@ -20,6 +20,9 @@
     modal run --detach modal_run.py --mode horizon --ot-runs cheetah_s0,cheetah_s1 --ot-epochs 20,50,100
     modal run --detach modal_run.py --mode overtrain --no-wait --ot-runs cheetah_s0 --ot-epochs 20,50 --ot-ks 25 --ot-tag hz_ens --extra "--n_starts 20 --horizon 500 --horizon_eval 100"
 
+    # control: original and adapted policy scored from the same start states, for every hz_* frozen test of a run
+    modal run --detach modal_run.py --mode fixed --ot-runs cheetah_s0,walker_s0
+
     modal app list                                   # status of running/finished apps (or modal.com -> Apps)
     modal app logs <app-id>                          # live logs from any machine; modal app stop <app-id> to cancel
     modal volume get dor-runs results ./results      # attribution_*.png + attribution_summary.csv
@@ -149,6 +152,16 @@ def horizon_job(run: str, epochs: str = "20,50,100", extra: str = ""):
     return f"{run}: horizon eval done"
 
 
+@app.function(image=image, cpu=2, timeout=3 * 3600, volumes={VOL_PATH: vol})
+def fixed_job(run: str):
+    """Fixed-start control for every hz_* frozen test of one run -> fixed_starts/<run>.csv (no training)."""
+    vol.reload()
+    sh([sys.executable, "scripts/fixed_starts.py", "--runs", f"{VOL_PATH}/runs", "--policies", f"{VOL_PATH}/overtrain",
+        "--only", run, "--out", f"{VOL_PATH}/fixed_starts/{run}.csv"])
+    vol.commit()
+    return f"{run}: fixed starts done"
+
+
 @app.function(image=image, cpu=2, timeout=1800, volumes={VOL_PATH: vol})
 def attribute():
     vol.reload()
@@ -180,6 +193,9 @@ def main(mode: str = "full", epochs: int = 100, sparse_epochs: int = 200, seeds:
         calls = [horizon_job.spawn(r, ot_epochs, extra) for r in ot_runs.split(",")]
         print("submitted:", [c.object_id for c in calls])
         return
+    if mode == "fixed":
+        print("submitted:", [fixed_job.spawn(r).object_id for r in ot_runs.split(",")])
+        return
     if mode == "overtrain":
         jobs = [(r, int(e), int(k), ot_updates, extra, ot_tag) for r in ot_runs.split(",") for e in ot_epochs.split(",") for k in ot_ks.split(",")]
         print(f"launching {len(jobs)} overtrain job(s):", [j[:3] for j in jobs])
@@ -200,7 +216,7 @@ def main(mode: str = "full", epochs: int = 100, sparse_epochs: int = 200, seeds:
         jobs = [(by_tag[t], s, sparse_epochs if t == "sparse" else epochs, extra, n_starts, horizon, run_suffix)
                 for t in tasks.split(",") for s in range(seed_start, seed_start + seeds)]
     else:
-        raise SystemExit("--mode must be check | smoke | full | eval | attribute | overtrain | horizon")
+        raise SystemExit("--mode must be check | smoke | full | eval | attribute | overtrain | horizon | fixed")
     print(f"launching {len(jobs)} job(s):", [(TAG[j[0]], j[1], j[2]) for j in jobs])
     if not wait:
         # Fire and forget: submit the jobs and return. Together with `modal run --detach` the jobs keep running
