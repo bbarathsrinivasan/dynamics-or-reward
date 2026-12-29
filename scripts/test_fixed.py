@@ -7,7 +7,7 @@ from collections import defaultdict
 import numpy as np
 
 R = [r for f in glob.glob(f"{sys.argv[1]}/*.csv") for r in csv.DictReader(open(f))]
-TAGS = ["single", "el2", "el3", "ens", "shared", "shsingle", "dist"]
+TAGS = ["single", "el2", "el3", "ens", "shared", "shsingle", "dist", "rf200", "rf504"]
 
 
 def flip(x):
@@ -46,3 +46,5 @@ for h in ("15", "30"):
         print(f"  T3 slope per log(members) {np.mean(sl):+.2f}, negative in {sum(x < 0 for x in sl)}/{len(sl)}, p={flip(sl):.4f}")
     cmp("T4 penalty minus single", "dist", "single")
     cmp("T6 single shared member minus all shared", "shsingle", "shared")
+    cmp("T10 same data: wide single minus narrow single, end", "rf504", "rf200")
+    cmp("T10 same data: wide minus narrow, rise", "rf504", "rf200", True)

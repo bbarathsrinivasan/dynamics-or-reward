@@ -149,7 +149,7 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
               start_bank="buffer", bank_refresh=0, bank_eps=10, bank_len=1000, dyn_elites=0, rew_elites=0, elite_rank=0,
               dyn_penalty=0.0, rew_penalty=0.0, trunc_udyn=0.0, det_horizon=200,
               refit="none", refit_shared_layers=-1, refit_epochs=200, refit_patience=10, dist_penalty=0.0, dist_log=False,
-              dist_quantile=0.0, horizon_eval=0):
+              dist_quantile=0.0, horizon_eval=0, refit_hidden=0):
     device = torch.device("cuda" if device == "auto" and torch.cuda.is_available() else ("cpu" if device == "auto" else device))
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -167,15 +167,18 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
         old = dyn
         shared = 0 if refit == "independent" else (cfg.model_layers - 1 if refit_shared_layers < 0 else refit_shared_layers)
         dyn = DynamicsModel(cfg, device)
-        dyn.net = ProbEnsemble(FT.FEAT_DIM + FT.ACT_DIM, FT.STATE_DIM, cfg.n_members, cfg.n_elites, cfg.model_hidden, cfg.model_layers,
+        dyn.net = ProbEnsemble(FT.FEAT_DIM + FT.ACT_DIM, FT.STATE_DIM, cfg.n_members, cfg.n_elites, refit_hidden or cfg.model_hidden, cfg.model_layers,
                                cfg.model_lr, shared_layers=shared).to(device)
         g = torch.Generator(device=device).manual_seed(seed + 77)
+        if refit_hidden:  # width comparison: same held-out split for every width
+            torch.manual_seed(seed + 77)
         fit = dyn.fit(Sx, Ax, S2x, batch_size=cfg.model_batch, max_epochs=refit_epochs, patience=refit_patience, gen=g)
         # same held-out split for the checkpoint's own model, for reference
         Xh, Yh = old.inputs(Sx, Ax), S2x - Sx
-        refit_stats = dict(refit=refit, shared_layers=shared, refit_val_mse_raw=fit["val_mse_raw"], refit_error_corr=fit["elite_error_corr"],
+        refit_stats = dict(refit=refit, shared_layers=shared, refit_hidden=refit_hidden or cfg.model_hidden, refit_val_mse_norm=fit["val_mse_norm"], refit_val_mse_raw=fit["val_mse_raw"], refit_error_corr=fit["elite_error_corr"],
                            ckpt_error_corr_all_data=old.net.error_correlation(Xh, Yh), refit_error_corr_all_data=dyn.net.error_correlation(Xh, Yh))
         print("refit:", refit_stats, flush=True)
+    refit_state = {k_: v.detach().cpu().clone() for k_, v in dyn.net.state_dict().items()} if refit != "none" else None  # all 5 elites
     full_dyn_idx, full_rew_idx = dyn.net.elites.clone(), rew.net.elites.clone()
     dyn_members = restrict_elites(dyn.net, dyn_elites, elite_rank)
     rew_members = restrict_elites(rew.net, rew_elites, elite_rank)
@@ -209,6 +212,8 @@ def overtrain(run_dir, epoch, out_dir, k=5, updates=100_000, eval_every=10_000, 
                 dist_penalty=dist_penalty, dist_log=dist_log, dist_quantile=dist_quantile, dist_tau=dist_tau,
                 bank_d0=bank_dist.d0 if bank_dist else None,
                 full_dyn_elites=[int(i) for i in full_dyn_idx], full_rew_elites=[int(i) for i in full_rew_idx], **refit_stats)
+    if refit != "none":  # the frozen model is not the checkpoint's: keep it for scripts/fixed_starts.py
+        torch.save(dict(net=refit_state, hidden=refit_stats["refit_hidden"], shared=refit_stats["shared_layers"]), os.path.join(out_dir, "dyn_refit.pt"))
     with open(os.path.join(out_dir, "config.json"), "w") as f:
         json.dump(info, f, indent=2)
     csv_path = os.path.join(out_dir, "metrics.csv")

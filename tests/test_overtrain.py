@@ -148,3 +148,19 @@ def test_per_step_rewards_add_up_to_the_returns():
     ret, steps = run_cells(pol, OracleDynamics(env), OracleReward(env), env, st, 15, per_step=True)
     for c in "ABCD":
         np.testing.assert_allclose(steps[c].sum(0), ret[c], atol=1e-12)
+
+
+def test_refit_hidden_is_saved_and_reloads(tmp_path):
+    """Width comparison: the refitted (wider) model is stored with all its elites and gives the same predictions after loading."""
+    import dataclasses
+    import torch
+    from dor.config import Config
+    from dor.models import DynamicsModel
+    cfg = dataclasses.replace(Config(), model_hidden=32)
+    dyn = DynamicsModel(dataclasses.replace(cfg, model_hidden=48), "cpu")
+    torch.save(dict(net=dyn.net.state_dict(), hidden=48, shared=0), tmp_path / "dyn_refit.pt")
+    w = torch.load(tmp_path / "dyn_refit.pt", weights_only=False)
+    d2 = DynamicsModel(dataclasses.replace(cfg, model_hidden=w["hidden"], model_shared_layers=w["shared"]), "cpu")
+    d2.net.load_state_dict(w["net"])
+    x = torch.randn(4, d2.net.in_mu.shape[-1])
+    assert torch.allclose(dyn.net.predict_all(x)[0], d2.net.predict_all(x)[0]) and len(d2.net.elites) == 5

@@ -7,13 +7,14 @@ aligned for that reason alone. Here the original and the adapted policy are scor
 the original policy (`old`), and, for comparison, from the adapted policy's own states (`own`).
 Policies: <run>_e<epoch>_k25_hz_<tag>/policy_0100000.pt, or flat files <run>_e<epoch>_hz_<tag>.pt
 """
-import argparse, csv, glob, os, re, sys
+import argparse, csv, dataclasses, glob, os, re, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import numpy as np
 import torch
 from dor.env import StateEnv
 from dor.evaluate import run_cells
 from dor.mbpo import load_checkpoint
+from dor.models import DynamicsModel
 from dor.oracle import LearnedDynamics, LearnedReward
 from dor.overtrain import collect_policy_states, restrict_elites
 
@@ -21,7 +22,7 @@ p = argparse.ArgumentParser()
 p.add_argument("--runs", required=True); p.add_argument("--policies", required=True); p.add_argument("--out", required=True)
 p.add_argument("--only", default=""); p.add_argument("--n", type=int, default=1000); p.add_argument("--H", type=int, default=30)
 a = p.parse_args()
-K = dict(ens=0, single=1, el2=2, el3=3, dist=1, shared=0, shsingle=1)  # members in use for each tag (0 = all 5)
+K = dict(ens=0, single=1, el2=2, el3=3, dist=1, shared=0, shsingle=1, rf200=1, rf504=1)  # members in use for each tag (0 = all 5)
 dev = torch.device("cpu"); rows = []
 files = sorted(glob.glob(f"{a.policies}/*_hz_*.pt") + glob.glob(f"{a.policies}/*_k25_hz_*/policy_0100000.pt"))
 for f in files:
@@ -30,6 +31,11 @@ for f in files:
     if not m or (a.only and a.only != m[1]) or m[3] not in K or not os.path.exists(f"{a.runs}/{m[1]}/ckpt_{int(m[2]):04d}.pt"):
         continue
     cfg, sac, dyn, rew, _ = load_checkpoint(f"{a.runs}/{m[1]}/ckpt_{int(m[2]):04d}.pt", dev)
+    rf = os.path.join(os.path.dirname(f), "dyn_refit.pt")
+    if m[3].startswith("rf"):  # this test froze a refitted dynamics model, not the checkpoint's
+        w = torch.load(rf, map_location="cpu", weights_only=False)
+        dyn = DynamicsModel(dataclasses.replace(cfg, model_hidden=w["hidden"], model_shared_layers=w["shared"]), dev)
+        dyn.net.load_state_dict(w["net"]); assert dyn.net.n_elites == len(dyn.net.elites)
     if K[m[3]]:
         restrict_elites(dyn.net, K[m[3]]); restrict_elites(rew.net, K[m[3]])
     env = StateEnv(cfg.task, seed=cfg.seed + 5000, episode_len=1000)

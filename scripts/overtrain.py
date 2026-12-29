@@ -43,6 +43,7 @@ p.add_argument("--refit", choices=["none", "independent", "shared"], default="no
 p.add_argument("--refit_shared_layers", type=int, default=-1, help="hidden layers tied across members for --refit shared (-1 = all)")
 p.add_argument("--refit_epochs", type=int, default=200)
 p.add_argument("--refit_patience", type=int, default=10)
+p.add_argument("--refit_hidden", type=int, default=0, help="hidden width of the refitted dynamics model (0 = as in the checkpoint)")
 p.add_argument("--dist_penalty", type=float, default=0.0,
                help="fix A4: subtract lambda * max(d - 1, 0) from imagined rewards, d = distance of the imagined state to the "
                     "nearest real buffer state in units of the buffer's own nearest-neighbour spacing")
@@ -57,4 +58,4 @@ overtrain(a.run_dir, a.epoch, a.out_dir, a.k, a.updates, a.eval_every, a.refresh
           a.n_starts, a.horizon, tuple(a.start_sources.split(",")), a.seed, a.device,
           a.start_bank, a.bank_refresh, a.bank_eps, a.bank_len, a.dyn_elites, a.rew_elites, a.elite_rank,
           a.dyn_penalty, a.rew_penalty, a.trunc_udyn, a.det_horizon, a.refit, a.refit_shared_layers, a.refit_epochs, a.refit_patience,
-          a.dist_penalty, a.dist_log, a.dist_quantile, a.horizon_eval)
+          a.dist_penalty, a.dist_log, a.dist_quantile, a.horizon_eval, a.refit_hidden)
