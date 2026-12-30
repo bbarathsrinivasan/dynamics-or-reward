@@ -363,18 +363,16 @@ T3 and T4 looked positive before the start-state check. The first alignment resu
 **Next, by value for the paper**
 
 4. **Value error on cartpole.** Compare the value function with the reward the policy really earns, before and after frozen training, in the agents that got worse and those that did not.
-4. **Updates per step in normal training.** Extend the train-ratio result: a lower ratio (256), cheetah, and MBPO. This is the most direct link from the frozen test to ordinary training.
 5. **Offline RL.** A fixed dataset is the realistic version of a frozen model, and gives the result a clear use.
-6. **A range of widths**, to get a curve of model accuracy against error size, alignment and return.
-7. **A test of cause.** Change alignment while holding the gap fixed, for example with planted errors of random or constant sign.
+6. **A test of cause.** Change alignment while holding the gap fixed, for example with planted errors of random or constant sign.
 
 **Later**
 
-8. A DreamerV3 ensemble with fully separate dynamics models, not only separate heads.
-9. A tuned or adaptive distance penalty for normal training.
-10. More tasks, contact-rich manipulation and image inputs.
-11. Using alignment on a small set of real rollouts as a signal to stop training or to collect data.
-12. A formal statement of the horizon argument, including models whose errors shrink or blow up along a rollout.
+7. A DreamerV3 ensemble with fully separate dynamics models, not only separate heads.
+8. A tuned or adaptive distance penalty for normal training.
+9. More tasks, contact-rich manipulation and image inputs.
+10. Using alignment on a small set of real rollouts as a signal to stop training or to collect data.
+11. A formal statement of the horizon argument, including models whose errors shrink or blow up along a rollout.
 
 ## 13. Where things are
 
