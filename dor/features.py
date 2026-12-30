@@ -19,6 +19,8 @@ TASK_SPECS = {
     "acrobot-swingup": dict(nq=2, nv=2, na=1, angles=(0, 1), drop=()),
     "cheetah-run": dict(nq=9, nv=9, na=6, angles=(2,), drop=(0,)),
     "walker-walk": dict(nq=9, nv=9, na=6, angles=(2,), drop=(1,)),
+    "walker-run": dict(nq=9, nv=9, na=6, angles=(2,), drop=(1,)),
+    "hopper-stand": dict(nq=7, nv=7, na=4, angles=(2,), drop=(0,)),
     "hopper-hop": dict(nq=7, nv=7, na=4, angles=(2,), drop=(0,)),
 }
 

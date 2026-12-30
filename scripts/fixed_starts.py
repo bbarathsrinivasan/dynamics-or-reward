@@ -22,7 +22,7 @@ p = argparse.ArgumentParser()
 p.add_argument("--runs", required=True); p.add_argument("--policies", required=True); p.add_argument("--out", required=True)
 p.add_argument("--only", default=""); p.add_argument("--n", type=int, default=1000); p.add_argument("--H", type=int, default=30)
 a = p.parse_args()
-K = dict(ens=0, single=1, el2=2, el3=3, dist=1, shared=0, shsingle=1, rf200=1, rf504=1)  # members in use for each tag (0 = all 5)
+K = dict(ens=0, single=1, el2=2, el3=3, dist=1, shared=0, shsingle=1, rf100=1, rf200=1, rf350=1, rf504=1, rf200e=0, rf504e=0)  # members in use for each tag (0 = all 5)
 dev = torch.device("cpu"); rows = []
 files = sorted(glob.glob(f"{a.policies}/*_hz_*.pt") + glob.glob(f"{a.policies}/*_k25_hz_*/policy_0100000.pt"))
 for f in files:

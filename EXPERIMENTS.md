@@ -1,0 +1,59 @@
+# Experiment registry
+
+Every experiment, on which account, with which run names, what we predicted and where it stands. Update this file **before** launching and again when results arrive. Results themselves are in `RESULTS.md`. Every launch is logged in `launch_log.csv` and every download in `sync_log.csv`. `scripts/sync_results.py` prints any run on Modal whose name is not in this file.
+
+## Accounts
+
+| Name here | Modal profile | What it owns |
+|---|---|---|
+| barath | `bbasavar` | MBPO checkpoints (cheetah s0-9, walker s0-4) |
+| yousha | `yousha` | DreamerV3 checkpoints (walker walk, walker run, cheetah, cartpole) |
+| friend | `friend` | New agents trained from scratch |
+
+Checkpoints stay on the account that trained them, so follow-up jobs must run on the same account.
+
+## Running now (predictions written Dec 29, 2026, before launch)
+
+Main horizon is 15 steps. One trained agent counts as one run. Every outcome is reported, whatever it is.
+
+| Test | Question | Prediction and main outcome | Runs | Account, stage | Status |
+|---|---|---|---|---|---|
+| T11 | Does a wider dynamics model limit the damage on walker too? | Real return after frozen training is higher with 504 units than with 200 | walker s0-4, 20k and 50k, `hz_rf200`, `hz_rf504` | barath, launched by hand, then 2 | jobs running |
+| T12 | Is there a smooth curve from model size to damage? | Real return after frozen training rises with width. Clean test: 350 units beats 100, since 200 and 504 were already known | cheetah s0-9, 20k and 50k, `hz_rf100`, `hz_rf350` | barath 1, then 2 | to launch |
+| T13 | Do model size and ensembling add up? | Both effects are positive, and the wide 5-member ensemble has the highest real return. Clean test: wide beats narrow with 5 members | cheetah s0-9, 20k and 50k, `hz_rf200e`, `hz_rf504e` | barath 1, then 2 | to launch |
+| T14 | Does the wider model help **normal** MBPO training? | Higher final return on cheetah, 10 seeds against 10. Walker (5 against 5) is secondary | `cheetahwide` s0-9, `walkerwide` s0-4 | friend 1 | to launch |
+| T15 | Do more updates per real step cause more exploitation in **normal** Dreamer training? | The optimistic gap (D - A) at 500k rises with train ratio, 256 < 512 < 1024, on both tasks. Walker 512 and 1024 were already known, so walker 256 and all of cheetah are the new evidence. Secondary: return falls at 1024 | `dmc_walker_walk_tr256`, `dmc_cheetah_run_tr256`, `dmc_cheetah_run_tr1024`, s0-2 each; baselines `dmc_walker_walk`, `dmc_cheetah_run`, `dmc_walker_walk_tr1024` | yousha 1, then 2 | to launch |
+| T16 | Does the MBPO frozen-model result hold on a task we have never used? | On walker run, alignment rises more with a single model than with the ensemble, from the same starts | `walkerrun` s0-4, 20k and 50k, `hz_single`, `hz_ens` | friend 1, 2, 3 | to launch |
+| T17 | Does the Dreamer result hold in new seeds? | Alignment of D - B at 15 steps ends higher than it started in at least 11 of 12 new agent and checkpoint pairs | `dmc_walker_walk` and `dmc_cheetah_run` s3-4, 25k, 100k, 500k | friend 1, 2 | to launch |
+
+**Known weak points, written now:** the reward model has 1 member in the single tests and 5 in the ensemble tests, so T13's member effect covers both models. In T15 the ratio changes how often the world model and the policy are updated, not the policy alone. T16 has 5 runs, so its smallest possible p-value is 0.06. If the walker run agents do not learn, T16 is reported as uninformative. Seven tests at once make a chance success likely: judge them together, and do not lead the paper with a single p-value near 0.05.
+
+## Launch and collect
+
+```
+bash scripts/launch_parallel.sh <barath|yousha|friend> <stage>
+MODAL_PROFILE=<profile> python3 scripts/sync_results.py
+```
+
+| Test | Analysis |
+|---|---|
+| T11 | `python3 scripts/width_test.py walker` |
+| T12, T13 | `python3 scripts/width_curve.py` |
+| T14 | `python3 scripts/wide_training.py` |
+| T15 | to write when data is in, following `dreamer-exploitation/results/walker_tr1024/summarize.py` (folder `analysis_t15` in each run) |
+| T16 | `python3 scripts/test_fixed.py results_dec23/fixed_starts walkerrun_` |
+| T17 | `python3 scripts/alignment_probe_free.py` (needs the new seeds added to its input folders) |
+
+## Finished
+
+| Tests | Run names | Account |
+|---|---|---|
+| Normal MBPO training | `dense`, `sparse`, `acrobot`, `cheetah`, `walker`, `hopper` | barath |
+| Shared-layer ensembles in training | `cheetahsh`, `cheetahshw` | barath |
+| Distance penalty in training | `cheetahdpen`, `walkerdpen` | barath |
+| T1 to T4, T6, T10 (frozen MBPO) | `hz_single`, `hz_ens`, `hz_el2`, `hz_el3`, `hz_dist`, `hz_shared`, `hz_shsingle`, `hz_rf200`, `hz_rf504` | barath |
+| Normal Dreamer training | `dmc_cartpole_swingup`, `dmc_cartpole_swingup_sparse`, `dmc_cheetah_run`, `dmc_walker_walk`, `dmc_walker_run`, `dmc_hopper_hop` | yousha |
+| Dreamer with 5 heads (T5) | `dmc_cheetah_run_ens5`, `dmc_walker_walk_ens5` | yousha |
+| Dreamer, train ratio 1024 | `dmc_walker_walk_tr1024` | yousha |
+
+T7 and T8 (cartpole) and T9 (planted errors at 100k) reuse the Dreamer checkpoints above. Definitions and outcomes of T1 to T10 are in `RESULTS.md`, section 9. The first sync may list a few older pilot names that are not here: add them.

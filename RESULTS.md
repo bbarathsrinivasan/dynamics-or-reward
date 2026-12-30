@@ -1,6 +1,6 @@
 # Results: Dynamics or Reward?
 
-What we tried, what we found, and what to try next, across all three repositories. Status: December 29, 2026 (Pacific). One confirmation run is planned (T11, model accuracy on walker).
+What we tried, what we found, and what to try next, across all three repositories. Status: December 29, 2026 (Pacific). T11 is running and T12 to T17 are planned (see `EXPERIMENTS.md`).
 
 **Question.** When a policy exploits a learned world model, which part of the model does it exploit, how does that happen, and what stops it?
 
@@ -321,7 +321,15 @@ The 504-unit result is inconclusive (Fisher p = 0.21). Both small networks did p
 | T8 | The penalty lowers it on cartpole | **Not confirmed**, 2 of 3 |
 | T9 | DreamerV3's probe is better at 100k than at 25k, worse than at 500k | **Mostly holds**, 3 of 4 comparisons (cheetah at 15 steps fails). It is still too weak to use at 100k |
 | T10 | On the same data, a wider model is more accurate and less aligned | **Half**: more accurate, but not clearly less aligned at 15 steps (p = 0.19) |
-| T11 | On walker, the wider model gives higher real return after frozen training | Planned |
+| T11 | On walker, the wider model gives higher real return after frozen training | Running |
+| T12 | Real return after frozen training rises with model width (100 to 504 units) | Planned |
+| T13 | Width and ensembling both help, and the wide ensemble keeps the most real return | Planned |
+| T14 | A wider dynamics model gives higher final return in normal MBPO training | Planned |
+| T15 | In normal Dreamer training, the optimistic gap rises with updates per real step | Planned |
+| T16 | On walker run (new task), a single MBPO model aligns more than the ensemble | Planned |
+| T17 | The Dreamer frozen result holds in new cheetah and walker seeds | Planned |
+
+Full predictions, run names, accounts and status of T11 to T17: `EXPERIMENTS.md`.
 
 T3 and T4 looked positive before the start-state check. The first alignment result in DreamerV3, the signed measure and the 15-step window all came from looking at data, so DreamerV3 is exploratory evidence and MBPO is the confirmation.
 
@@ -349,11 +357,12 @@ T3 and T4 looked positive before the start-state check. The first alignment resu
 **Now**
 
 1. **T11, model accuracy on walker.** 20 runs: 5 seeds, 20k and 50k, 200 against 504 units. Main outcome, fixed in advance: real return after frozen training, higher with the wide model.
-2. **Write the paper.** No other new experiment is needed for the main claims.
+2. **T12 to T17** on three accounts: a width curve, width with ensembles, wide models and update rate in normal training, a new task, and new Dreamer seeds.
+3. **Write the paper meanwhile.** The main claims do not wait for these runs.
 
 **Next, by value for the paper**
 
-3. **Value error on cartpole.** Compare the value function with the reward the policy really earns, before and after frozen training, in the agents that got worse and those that did not.
+4. **Value error on cartpole.** Compare the value function with the reward the policy really earns, before and after frozen training, in the agents that got worse and those that did not.
 4. **Updates per step in normal training.** Extend the train-ratio result: a lower ratio (256), cheetah, and MBPO. This is the most direct link from the frozen test to ordinary training.
 5. **Offline RL.** A fixed dataset is the realistic version of a frozen model, and gives the result a clear use.
 6. **A range of widths**, to get a curve of model accuracy against error size, alignment and return.

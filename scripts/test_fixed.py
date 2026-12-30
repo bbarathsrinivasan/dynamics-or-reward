@@ -1,13 +1,16 @@
 """The Dec 24 / Dec 27 predictions again, scored from FIXED start states (scripts/fixed_starts.py). Standard library + numpy.
 
-    python3 scripts/test_fixed.py results_dec23/fixed_starts
+    python3 scripts/test_fixed.py results_dec23/fixed_starts              # cheetah + walker walk (T1-T6)
+    python3 scripts/test_fixed.py results_dec23/fixed_starts walkerrun_   # one task only (T16)
 """
 import csv, glob, itertools, sys
 from collections import defaultdict
 import numpy as np
 
 R = [r for f in glob.glob(f"{sys.argv[1]}/*.csv") for r in csv.DictReader(open(f))]
-TAGS = ["single", "el2", "el3", "ens", "shared", "shsingle", "dist", "rf200", "rf504"]
+PRE = tuple(sys.argv[2:]) or ("cheetah", "walker_")  # new tasks are scored on their own, so T1 keeps its original runs
+R = [r for r in R if r["run"].startswith(PRE)]
+TAGS = ["single", "el2", "el3", "ens", "shared", "shsingle", "dist", "rf100", "rf200", "rf350", "rf504", "rf200e", "rf504e"]
 
 
 def flip(x):

@@ -43,9 +43,10 @@ import sys
 import modal
 
 GPU = os.environ.get("DOR_GPU", "T4")
-TASKS = ["cartpole-swingup", "cartpole-swingup_sparse", "acrobot-swingup", "cheetah-run", "walker-walk", "hopper-hop"]
+TASKS = ["cartpole-swingup", "cartpole-swingup_sparse", "acrobot-swingup", "cheetah-run", "walker-walk", "hopper-hop",
+         "walker-run", "hopper-stand"]
 TAG = {"cartpole-swingup": "dense", "cartpole-swingup_sparse": "sparse", "acrobot-swingup": "acrobot", "cheetah-run": "cheetah",
-       "walker-walk": "walker", "hopper-hop": "hopper"}
+       "walker-walk": "walker", "hopper-hop": "hopper", "walker-run": "walkerrun", "hopper-stand": "hopstand"}
 REPO = "/root/repo"
 VOL_PATH = "/vol"
 COMMIT_EVERY_S = 600
@@ -152,7 +153,7 @@ def horizon_job(run: str, epochs: str = "20,50,100", extra: str = ""):
     return f"{run}: horizon eval done"
 
 
-@app.function(image=image, cpu=2, timeout=3 * 3600, volumes={VOL_PATH: vol})
+@app.function(image=image, cpu=2, timeout=10 * 3600, volumes={VOL_PATH: vol})
 def fixed_job(run: str):
     """Fixed-start control for every hz_* frozen test of one run -> fixed_starts/<run>.csv (no training)."""
     vol.reload()
