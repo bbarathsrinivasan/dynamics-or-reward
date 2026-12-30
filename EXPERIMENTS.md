@@ -8,7 +8,7 @@ Every experiment, on which account, with which run names, what we predicted and 
 |---|---|---|
 | barath | `bbasavar` | MBPO checkpoints (cheetah s0-9, walker s0-4) |
 | yousha | `yousha` | DreamerV3 checkpoints (walker walk, walker run, cheetah, cartpole) |
-| friend | `friend` | New agents trained from scratch |
+| friend | `friend` (workspace `adarshra`) | New agents trained from scratch |
 
 Checkpoints stay on the account that trained them, so follow-up jobs must run on the same account.
 
