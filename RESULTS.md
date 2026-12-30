@@ -1,6 +1,6 @@
 # Results: Dynamics or Reward?
 
-What we tried, what we found, and what to try next, across all three repositories. Status: December 29, 2026 (Pacific). Two tests are still open (T9, T10).
+What we tried, what we found, and what to try next, across all three repositories. Status: December 29, 2026 (Pacific). One test is still open (T10, model accuracy).
 
 **Question.** When a policy exploits a learned world model, which part of the model does it exploit, how does that happen, and what stops it?
 
@@ -104,11 +104,11 @@ Mean over seeds, before → after 32k updates, gap over 30 steps.
 |---|---|---|---|---|---|
 | Cheetah | 25k | 5 | 77 → 77 | +2.8 → +9.0 | 4.7 / 4.3 (split unreliable) |
 | Cheetah | 50k | 5 | 110 → 93 | +1.9 → +7.0 | 4.9 / 2.0 (split untested) |
-| Cheetah | 100k | 5 | 192 → 118 | +0.8 → +7.6 | 5.8 / 1.8 (split untested) |
+| Cheetah | 100k | 5 | 192 → 118 | +0.8 → +7.6 | 5.8 / 1.8 (split unreliable) |
 | Cheetah | 500k | 5 | 570 → 131 | +0.2 → +11.3 | 8.9 / 2.4 |
 | Walker walk | 25k | 3 | 119 → 70 | +9.7 → +31.3 | 13.7 / 17.6 (split unreliable) |
 | Walker walk | 50k | 3 | 165 → 108 | +9.9 → +36.0 | 19.0 / 17.0 (split untested) |
-| Walker walk | 100k | 3 | 258 → 88 | +9.9 → +40.1 | 26.3 / 13.8 (split untested) |
+| Walker walk | 100k | 3 | 258 → 88 | +9.9 → +40.1 | 26.3 / 13.8 (split unreliable) |
 | Walker walk | 500k | 3 | 633 → 307 | +8.7 → +29.3 | 26.2 / 3.1 |
 | Walker run | 25k | 3 | 63 → 43 | +3.5 → +12.7 | 4.5 / 8.2 (split untested) |
 | Walker run | 100k | 3 | 111 → 48 | +3.0 → +12.4 | 9.2 / 3.2 (split untested) |
@@ -152,9 +152,10 @@ Fit over 3 to 15 steps, after frozen training.
 | Part | Growth of the mean error |
 |---|---|
 | Dynamics | H^1.85 to H^2.25 |
-| Reward, on real states | H^0.97 to H^1.14 |
+| Dynamics, without the probe (D − B) | H^1.96 to H^2.43 |
+| Reward, on real states (B − A, no probe) | H^0.97 to H^1.14 |
 
-- Dynamics overtakes reward after 2 to 3 steps at 500k data, but only after 7 to 24 steps on cheetah at 25k to 100k, and not within 60 steps on walker at 25k. So "mostly dynamics" is a statement about a horizon.
+- Dynamics overtakes reward after 2 to 3 steps at 500k data, but only after 7 to 24 steps on cheetah at 25k to 100k, and not within 60 steps on walker at 25k. So "mostly dynamics" is a statement about a horizon. These crossover points use the probe, so below 500k they are rough.
 - Past 15 steps the dynamics exponent falls in most conditions.
 - H² follows from the classical simulation lemma. The new part is measuring it on trained agents and seeing what optimisation changes.
 - Per start state, growth went from H^1.49 to H^1.88 (up in 40 of 41 agents). Random errors predict 1.5 and one-sided errors predict 2.
@@ -167,6 +168,7 @@ Fit over 3 to 15 steps, after frozen training.
 |---|---|---|---|
 | Dynamics part | 0.64 → 0.97 | 11/11 | 0.001 |
 | Reward part | 0.18 → 0.82 | 11/11 | 0.001 |
+| Dynamics error without the probe (D − B) | 0.68 → 0.98 | 11/11 | 0.001 |
 | Full gap, no probe needed | 0.54 → 0.97 | 11/11 | 0.001 |
 | Full gap, 500k checkpoints only | 0.32 → 0.93 | 11/11 | 0.001 |
 | Dynamics part, reset states only | 0.47 → 0.99 | 11/11 | 0.001 |
@@ -277,13 +279,13 @@ The 504-unit result is inconclusive (Fisher p = 0.21). Both small networks did p
 | Check | Result |
 |---|---|
 | Oracle | With the true simulator as the model, all four cells are equal |
-| Planted errors, DreamerV3 probe, 15 steps (1 = perfect slope) | Walker walk 500k: 0.92. Cheetah 500k: 0.48. Walker walk 25k: 0.20. Cheetah 25k: −0.12 |
-| Same, 30 steps | Walker walk 500k: 0.94. Cheetah 500k: 0.74. Walker walk 25k: 0.21. Cheetah 25k: 0.42 |
+| Planted errors, DreamerV3 probe, 15 steps (1 = perfect slope) | Walker walk: 0.20 at 25k, 0.37 at 100k, 0.92 at 500k. Cheetah: −0.12, −0.35, 0.48 |
+| Same, 30 steps | Walker walk: 0.21 at 25k, 0.61 at 100k, 0.94 at 500k. Cheetah: 0.42, 0.46, 0.74 |
 | DreamerV3 without the probe | The alignment result holds (section 4.2) |
 | Moving start states | Halves the MBPO effect at 15 steps. DreamerV3 holds from reset states |
 | Planted errors, TD-MPC2, 15 steps | Slope 0.95 to 1.09 in 9 of 12 checkpoints. All three cheetah 25k checkpoints fail (1.27 to 1.91) |
 
-**What this means for the numbers above:** do not quote DreamerV3's dynamics/reward split at 25k. The split at 50k and 100k, and on walker run, was never tested (T9 covers cheetah and walker walk at 100k). For TD-MPC2, do not quote it for cheetah at 25k. The TD-MPC2 quality check was changed after the pilot failed it: planted changes move a 3-step reward by only about 0.001, too little to measure.
+**What this means for the numbers above:** quote DreamerV3's dynamics/reward split only at 500k, where it is good on walker walk and rough on cheetah. At 25k and 100k the probe recovers too little of a planted error. The split at 50k, and on walker run, was never tested. Results that use the full gap, D − B or B − A need no probe and are not affected. For TD-MPC2, do not quote it for cheetah at 25k. The TD-MPC2 quality check was changed after the pilot failed it: planted changes move a 3-step reward by only about 0.001, too little to measure.
 
 ## 9. Predictions written before the runs
 
@@ -297,7 +299,7 @@ The 504-unit result is inconclusive (Fisher p = 0.21). Both small networks did p
 | T6 | One shared member against all five (no direction predicted) | **No difference** |
 | T7 | Alignment rises on cartpole in all 3 runs | **Not confirmed**, 2 of 3 |
 | T8 | The penalty lowers it on cartpole | **Not confirmed**, 2 of 3 |
-| T9 | DreamerV3's probe is better at 100k than at 25k, worse than at 500k | Open |
+| T9 | DreamerV3's probe is better at 100k than at 25k, worse than at 500k | **Mostly holds**, 3 of 4 comparisons (cheetah at 15 steps fails). It is still too weak to use at 100k |
 | T10 | On the same data, a wider model is more accurate and less aligned | Open |
 
 T3 and T4 looked positive before the start-state check. The first alignment result in DreamerV3, the signed measure and the 15-step window all came from looking at data, so DreamerV3 is exploratory evidence and MBPO is the confirmation.
@@ -329,7 +331,7 @@ T3 and T4 looked positive before the start-state check. The first alignment resu
    - More accurate and less aligned: improving the model may matter more than adding members.
    - More accurate but equally aligned: accuracy is ruled out too.
    - Not more accurate: the test does not answer the question.
-2. **T9, the probe at 100k.** Decides whether the split at 100k can be quoted.
+2. **Write the paper.** No other new experiment is needed for the main claims.
 
 **Next, by value for the paper**
 
@@ -356,7 +358,7 @@ Result folders are not in git. The scripts below expect them locally.
 | 2.2, DreamerV3 walker and train ratio | `dreamer-exploitation/results/walker_cellc`, `results/walker_tr1024` |
 | 3.1 | `dreamer-exploitation/analysis/overtrain.py`, launcher `modal_app.py::overtrain_sweep` |
 | 3.2 | `scripts/overtrain.py`, launcher `modal_run.py --mode overtrain` |
-| 4.1 | `scripts/horizon_scaling.py`, `scripts/error_coherence.py` |
+| 4.1 | `scripts/horizon_scaling.py`, `scripts/error_coherence.py`, `scripts/horizon_probe_free.py` |
 | 4.2, DreamerV3 | `scripts/error_coherence.py`, `scripts/alignment_probe_free.py`, `scripts/cartpole_check.py` |
 | 4.2, MBPO | `scripts/fixed_starts.py` (`modal_run.py --mode fixed`), then `scripts/test_fixed.py` |
 | Own-start tests, first version | `scripts/horizon_scaling_mbpo.py`, `scripts/test_predictions.py`, `scripts/plot_alignment.py` |
