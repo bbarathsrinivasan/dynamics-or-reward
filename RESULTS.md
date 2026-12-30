@@ -1,6 +1,6 @@
 # Results: Dynamics or Reward?
 
-What we tried, what we found, and what to try next, across all three repositories. Status: December 29, 2026 (Pacific). One test is still open (T10, model accuracy).
+What we tried, what we found, and what to try next, across all three repositories. Status: December 29, 2026 (Pacific). One confirmation run is planned (T11, model accuracy on walker).
 
 **Question.** When a policy exploits a learned world model, which part of the model does it exploit, how does that happen, and what stops it?
 
@@ -12,6 +12,7 @@ What we tried, what we found, and what to try next, across all three repositorie
 4. We did not confirm it on cartpole, where the model is very accurate, and TD-MPC2 is not exploited at its normal 3-step planning horizon.
 5. In normal training, over-optimism fades with data in MBPO, but it persists in DreamerV3 on walker.
 6. We do not yet know *why* ensembles help. The obvious explanation (members make independent mistakes) failed its test.
+7. A wider, more accurate dynamics model fitted to the same data changes the outcome of frozen training on cheetah: real return rises by 79 instead of falling by 106. Its errors still become one-sided, but they are smaller.
 
 ## Contents
 
@@ -241,9 +242,28 @@ DreamerV3 rows average the evaluations near 500k steps. The penalty there was âˆ
 | Members make independent mistakes | Members that share all hidden layers (error correlation 0.998) against independent ones (0.92 to 0.94), 10 cheetah runs each | **Ruled out.** Alignment 0.40 vs 0.47 from the same starts, so sharing is no worse |
 | Using several members is what matters | One member of the shared network against all five | **Not in that network.** Difference 0.00 Â± 0.08 |
 | Each extra member helps | 1, 2, 3, 5 members, 7 runs | **Not shown.** Slope p = 0.52 at 15 steps, p = 0.06 at 30 |
-| A more accurate model is harder to exploit | T10: narrow and wide model fitted to the same data | **Open** |
+| A more accurate model is harder to exploit | T10: narrow and wide model fitted to the same data, 10 cheetah runs | **Split answer.** Errors still become one-sided, but they are smaller and real return is much better (6.1) |
 
 The shared network was wider (504 units against 200) and more accurate. Its single member also ends less aligned than a narrow single model (0.41 vs 0.56, p = 0.10), but those agents saw different data and 3 of the 10 had collapsed, so this is only a hint.
+
+### 6.1 Model accuracy (T10)
+
+Same data, same starting policy, same held-out split. Only the width of the single dynamics model differs: 200 or 504 units. 10 cheetah runs, 20k and 50k checkpoints averaged, then 100k policy updates inside the frozen model.
+
+| Measure | Narrow | Wide | Wide better in | p |
+|---|---|---|---|---|
+| Held-out one-step error (normalised) | 0.093 | 0.065 | 10/10 | 0.002 |
+| Alignment after, 15 steps (written prediction: lower) | 0.61 | 0.51 | 7/10 | 0.19 |
+| Rise in alignment, 15 steps | +0.26 | +0.24 | 5/10 | 0.79 |
+| Alignment after, 30 steps | 0.79 | 0.65 | 8/10 | 0.03 |
+| Typical size of the error after, 15 steps | 1 | 0.74 (ratio) | 9/10 | 0.02 |
+| Real return after (exploratory) | 158 | 343 | 9/10 | 0.004 |
+
+- **The prediction is only half right.** The wide model is more accurate, but its errors line up almost as much at the planned horizon.
+- **Real return differs most.** From the same starting policies (149 at 20k, 378 at 50k), it falls by 106 with the narrow model (p = 0.008) and rises by 79 with the wide one (p = 0.02).
+- **Reading:** optimisation pushes the errors in one direction either way. Accuracy sets how large they are, and so how much they cost.
+- **This does not explain ensembles.** An ensemble lowers the rise in alignment (4.2). Width does not.
+- **Caveats:** return was not the written outcome, so T11 repeats it on walker. The refitted narrow model did worse than the checkpoint's own narrow model (real return at 50k ends at 242 against 423), so refitting has a cost of its own. One wide model at 20k has very large errors (3.7 against about 0.3), which is why error size is a ratio of geometric means.
 
 **Sharing layers in normal training (cheetah return).** One run per seed.
 
@@ -300,7 +320,8 @@ The 504-unit result is inconclusive (Fisher p = 0.21). Both small networks did p
 | T7 | Alignment rises on cartpole in all 3 runs | **Not confirmed**, 2 of 3 |
 | T8 | The penalty lowers it on cartpole | **Not confirmed**, 2 of 3 |
 | T9 | DreamerV3's probe is better at 100k than at 25k, worse than at 500k | **Mostly holds**, 3 of 4 comparisons (cheetah at 15 steps fails). It is still too weak to use at 100k |
-| T10 | On the same data, a wider model is more accurate and less aligned | Open |
+| T10 | On the same data, a wider model is more accurate and less aligned | **Half**: more accurate, but not clearly less aligned at 15 steps (p = 0.19) |
+| T11 | On walker, the wider model gives higher real return after frozen training | Planned |
 
 T3 and T4 looked positive before the start-state check. The first alignment result in DreamerV3, the signed measure and the 15-step window all came from looking at data, so DreamerV3 is exploratory evidence and MBPO is the confirmation.
 
@@ -310,13 +331,13 @@ T3 and T4 looked positive before the start-state check. The first alignment resu
 - The distance penalty as a normal-training method.
 - TD-MPC2 as a third example of exploitation. It is a contrast case.
 - MBPO on sparse cartpole and acrobot, and DreamerV3 on hopper: they never learned, so there was nothing to exploit.
-- Refitting models at a checkpoint, first attempt: refitted ensembles gave larger gaps than the originals, and at 100k real return fell from 281 to 4 (median, 3 seeds). We never found out why. **T10 also uses refitted models, so read it with this in mind.** It refits both widths in the same way.
+- Refitting models at a checkpoint, first attempt: refitted ensembles gave larger gaps than the originals, and at 100k real return fell from 281 to 4 (median, 3 seeds). We never found out why. **T10 also uses refitted models, so read it with this in mind.** It refits both widths in the same way, so the comparison is fair, but its levels do not match the original models.
 
 ## 11. Limitations
 
 1. The effect is shown on two bodies only (cheetah and walker), with state inputs.
 2. The main evidence comes from frozen models. In normal training we have DreamerV3 on walker only.
-3. Alignment is related to the gap by definition. We have not shown that it predicts anything the gap does not.
+3. Alignment is related to the gap by definition. T10 shows they can separate (similar rise in alignment, different error size and return), and that alignment alone does not predict the damage.
 4. No experiment changes alignment while holding the gap fixed, so the link between fixes and alignment is a correlation.
 5. Using a single model in MBPO also reduces the reward ensemble to one member, so the two protections are mixed.
 6. The distance penalty differs between agents: weight 10 with a fixed threshold in DreamerV3, weight 1 with a calibrated one in MBPO.
@@ -327,10 +348,7 @@ T3 and T4 looked positive before the start-state check. The first alignment resu
 
 **Now**
 
-1. **T10, model accuracy.** 40 runs: cheetah, 10 seeds, 20k and 50k, 200 against 504 units.
-   - More accurate and less aligned: improving the model may matter more than adding members.
-   - More accurate but equally aligned: accuracy is ruled out too.
-   - Not more accurate: the test does not answer the question.
+1. **T11, model accuracy on walker.** 20 runs: 5 seeds, 20k and 50k, 200 against 504 units. Main outcome, fixed in advance: real return after frozen training, higher with the wide model.
 2. **Write the paper.** No other new experiment is needed for the main claims.
 
 **Next, by value for the paper**
@@ -338,7 +356,7 @@ T3 and T4 looked positive before the start-state check. The first alignment resu
 3. **Value error on cartpole.** Compare the value function with the reward the policy really earns, before and after frozen training, in the agents that got worse and those that did not.
 4. **Updates per step in normal training.** Extend the train-ratio result: a lower ratio (256), cheetah, and MBPO. This is the most direct link from the frozen test to ordinary training.
 5. **Offline RL.** A fixed dataset is the realistic version of a frozen model, and gives the result a clear use.
-6. **T10 on walker**, and a range of widths, to get a curve of accuracy against alignment.
+6. **A range of widths**, to get a curve of model accuracy against error size, alignment and return.
 7. **A test of cause.** Change alignment while holding the gap fixed, for example with planted errors of random or constant sign.
 
 **Later**
@@ -364,6 +382,6 @@ Result folders are not in git. The scripts below expect them locally.
 | Own-start tests, first version | `scripts/horizon_scaling_mbpo.py`, `scripts/test_predictions.py`, `scripts/plot_alignment.py` |
 | 5.1, DreamerV3 fixes | `scripts/alignment_fixes.py`; `dreamer-exploitation/results/overtrain_dist`, `overtrain_ens5`, `overtrain_ens5_dp1` |
 | 5.1, detector | `scripts/fix_report.py` |
-| 6 | `scripts/compare_returns.py`, `scripts/test_fixed.py`; `dreamer-exploitation/results/head_corr` |
+| 6 | `scripts/compare_returns.py`, `scripts/test_fixed.py`, `scripts/width_test.py`; `dreamer-exploitation/results/head_corr` |
 | 7 | `planning-exploitation/planx/fourcell.py`, `planx/summary.py` |
 | 8, DreamerV3 probe | `dreamer-exploitation/analysis/known_error.py`, `results/known_error` |
