@@ -163,6 +163,15 @@ def fixed_job(run: str):
     return f"{run}: fixed starts done"
 
 
+@app.function(image=image, cpu=2, timeout=3 * 3600, volumes={VOL_PATH: vol})
+def value_job(run: str):
+    """Critic's value against the return the policy really earns, every 5th epoch from 20 -> value_check/<run>.csv (no training)."""
+    vol.reload()
+    sh([sys.executable, "scripts/value_check.py", f"{VOL_PATH}/runs/{run}", "--out", f"{VOL_PATH}/value_check/{run}.csv"])
+    vol.commit()
+    return f"{run}: value check done"
+
+
 @app.function(image=image, cpu=2, timeout=1800, volumes={VOL_PATH: vol})
 def attribute():
     vol.reload()
@@ -197,6 +206,9 @@ def main(mode: str = "full", epochs: int = 100, sparse_epochs: int = 200, seeds:
     if mode == "fixed":
         print("submitted:", [fixed_job.spawn(r).object_id for r in ot_runs.split(",")])
         return
+    if mode == "value":
+        print("submitted:", [value_job.spawn(r).object_id for r in ot_runs.split(",")])
+        return
     if mode == "overtrain":
         jobs = [(r, int(e), int(k), ot_updates, extra, ot_tag) for r in ot_runs.split(",") for e in ot_epochs.split(",") for k in ot_ks.split(",")]
         print(f"launching {len(jobs)} overtrain job(s):", [j[:3] for j in jobs])
@@ -217,7 +229,7 @@ def main(mode: str = "full", epochs: int = 100, sparse_epochs: int = 200, seeds:
         jobs = [(by_tag[t], s, sparse_epochs if t == "sparse" else epochs, extra, n_starts, horizon, run_suffix)
                 for t in tasks.split(",") for s in range(seed_start, seed_start + seeds)]
     else:
-        raise SystemExit("--mode must be check | smoke | full | eval | attribute | overtrain | horizon | fixed")
+        raise SystemExit("--mode must be check | smoke | full | eval | attribute | overtrain | horizon | fixed | value")
     print(f"launching {len(jobs)} job(s):", [(TAG[j[0]], j[1], j[2]) for j in jobs])
     if not wait:
         # Fire and forget: submit the jobs and return. Together with `modal run --detach` the jobs keep running

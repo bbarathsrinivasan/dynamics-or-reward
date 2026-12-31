@@ -386,8 +386,13 @@ The 504-unit result is inconclusive (Fisher p = 0.21). **Update, Dec 30:** indep
 | T17 | The Dreamer frozen result holds in new cheetah and walker seeds | Planned |
 | T18 | 200-unit cheetah agents on the new account do not collapse (at most 1 of 5) | Planned |
 | T19 | Halving the updates per step prevents the collapse of 504-unit cheetah agents (at most 1 of 5) | Planned |
+| T20 | With the world model at train ratio 1024 and the policy at 256, Dreamer's gap on walker falls to the 256 side | Planned |
+| T21 | The walker train-ratio trend repeats in new seeds alone | Planned |
+| T22 | The same trend holds on walker run | Planned |
+| T23 | Twice the updates per step makes standard MBPO cheetah agents collapse (at least 3 of 5) | Planned |
+| T24 | The critic over-promises before it blows up | Planned |
 
-Full predictions, run names, accounts and status of T11 to T19: `EXPERIMENTS.md`.
+Full predictions, run names, accounts and status of T11 to T24: `EXPERIMENTS.md`.
 
 T3 and T4 looked positive before the start-state check. The first alignment result in DreamerV3, the signed measure and the 15-step window all came from looking at data, so DreamerV3 is exploratory evidence and MBPO is the confirmation.
 

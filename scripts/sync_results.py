@@ -34,6 +34,8 @@ def analysis_copy(volume, path):
     """Where the MBPO analysis scripts expect this file, or None."""
     if volume != "dor-runs":
         return None
+    if m := re.fullmatch(r"value_check/(\w+\.csv)", path):
+        return f"results_dec23/value_check/{m[1]}"
     if m := re.fullmatch(r"fixed_starts/(\w+\.csv)", path):
         return f"results_dec23/fixed_starts/{m[1]}"
     if m := re.fullmatch(r"overtrain/(\w+_e\d+)_k25_(hz_rf\w+)/config\.json", path):

@@ -27,8 +27,15 @@ Main horizon is 15 steps. One trained agent counts as one run. Every outcome is 
 | T17 | Does the Dreamer result hold in new seeds? | Alignment of D - B at 15 steps ends higher than it started in at least 11 of 12 new agent and checkpoint pairs | `dmc_walker_walk` and `dmc_cheetah_run` s3-4, 25k, 100k, 500k | friend 1, 2 | trained; frozen tests to launch |
 | T18 | Is the cheetah collapse in T14 caused by the new account or its software? | No: at most 1 of 5 agents with the standard 200 units collapses there (written Dec 30) | `cheetahctl` s0-4 | friend 4 | to launch |
 | T19 | Do fewer updates per real step prevent the collapse? | Yes: at most 1 of 5 agents with 504 units and 5 instead of 10 updates per step collapses (written Dec 30) | `cheetahwidelow` s0-4 | friend 4 | to launch |
+| T20 | **Is it the policy or the world model?** The train ratio changes both | World model at ratio 1024, actor and critic at 256: the gap at 500k falls below the midpoint between the 256 agents (+0.7) and the 1024 agents (+5.6). If it stays near +5.6, "the policy searches too hard" is wrong | `dmc_walker_walk_wm1024ac256` s0-4 | yousha 3, then 4 | to launch |
+| T21 | Does the walker train-ratio result (T15) repeat in seeds nobody has seen? | Gap at 500k rises 256 < 512 < 1024 in seeds 3-4 alone, and return falls | `dmc_walker_walk_tr256`, `dmc_walker_walk_tr1024` s3-4 (yousha); `dmc_walker_walk` s3-4 (friend) | yousha 3, 4; friend 7 | to launch |
+| T22 | Does it hold on a third task? | Same trend on walker run | `dmc_walker_run`, `dmc_walker_run_tr256`, `dmc_walker_run_tr1024` s3-5 | friend 6, then 7 | to launch |
+| T23 | Do more updates per step break the standard MBPO cheetah agent? | With 20 instead of 10 updates per step, at least 3 of 5 agents collapse (0 of 10 do at 10) | `cheetahhigh` s0-4 | barath 3 | to launch |
+| T24 | Does the critic promise too much before it blows up? | At the last checkpoint before the critic loss passes 10, the wide agents' critic over-promises more than the same-seed standard agent's at the same step, 10 pairs | `cheetahwide`, `cheetah` s0-9; also `cheetahshw`, `walkerwide`, `walker` | barath 3, friend 8 | to launch |
 
 **T17 change, Dec 30, before any frozen result:** cheetah seeds 3 and 4 already existed on yousha's account. The friend copies are separate trainings with different curves, but they share the seed number, so seeds 5 and 6 are added (friend 4, then 5). The prediction becomes at least 16 of 18 pairs, and is also reported without cheetah 3 and 4.
+
+**T18 to T24 were written on Dec 30, before their launch.** T20 uses a new option in the Dreamer code (`model.ac_every`, off by default): actor, critic and slow critic are updated on every 4th update only. Tested: with the option off, six updates give exactly the same weights as the old code.
 
 **Known weak points, written before launch:** the reward model has 1 member in the single tests and 5 in the ensemble tests, so T13's member effect covers both models. In T15 the ratio changes how often the world model and the policy are updated, not the policy alone. T16 has 5 runs, so its smallest possible p-value is 0.06. If the walker run agents do not learn, T16 is reported as uninformative. Seven tests at once make a chance success likely: judge them together, and do not lead the paper with a single p-value near 0.05.
 
@@ -46,6 +53,8 @@ MODAL_PROFILE=<profile> python3 scripts/sync_results.py
 | T14, T18, T19 | `python3 scripts/wide_training.py`, `python3 scripts/critic_blowup.py` |
 | T15 | `python3 scripts/train_ratio.py` |
 | T16 | `python3 scripts/test_fixed.py results_dec23/fixed_starts walkerrun_` |
+| T20, T21, T22 | `python3 scripts/train_ratio.py` (to extend with the new runs) |
+| T24 | `value_check/*.csv` from `scripts/value_check.py` |
 | T17 | `python3 scripts/alignment_probe_free.py` (needs the new seeds added to its input folders) |
 
 ## Finished

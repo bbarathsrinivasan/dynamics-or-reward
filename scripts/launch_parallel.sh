@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One stage of the three-account plan (see EXPERIMENTS.md). Submits jobs, returns, and writes every launch to launch_log.csv.
-#   bash scripts/launch_parallel.sh barath 1 | barath 2 | yousha 1 | yousha 2 | friend 1 | friend 2 | friend 3 | friend 4 | friend 5
+#   bash scripts/launch_parallel.sh barath 1 | barath 2 | yousha 1 | yousha 2 | friend 1 | friend 2 | friend 3 | friend 4 ... 8 | barath 3 | yousha 3 | yousha 4
 #   add DRY=1 in front to only print the commands
 set -o pipefail
 ACC="${1:?account: barath, yousha or friend}"; STAGE="${2:?stage number}"
@@ -26,6 +26,13 @@ frozen() { go "$1" "$DOR" env DOR_GPU=none modal run --detach modal_run.py --mod
 train() { go "$1" "$DOR" env DOR_GPU=T4 modal run --detach modal_run.py --mode full --no-wait --tasks "$2" --seeds "$3" "${@:4}"; }
 fixed() { go "$1" "$DOR" env DOR_GPU=none modal run --detach modal_run.py --mode fixed --ot-runs "$2"; }
 dream() { go "$1" "$DRM" modal run --detach modal_app.py::overnight --tasks "$2" --seed "$3" "${@:4}"; }
+value() { go "$1" "$DOR" env DOR_GPU=none modal run --detach modal_run.py --mode value --ot-runs "$2"; }
+score() {  # test, run name, task, training overrides
+  local x=(); [ -n "$4" ] && x=(--extra "$4")
+  go "$1" "$DRM" modal run --detach modal_app.py::cellc --name "$2" --task "$3" --steps 25024,50016,100000,250016,500000 --out-name analysis_t15 ${x[@]+"${x[@]}"} &
+  [ -n "${DRY:-}" ] || sleep 8
+}
+WW=dmc_walker_walk; WR=dmc_walker_run; AC=env.train_ratio=1024,model.ac_every=4
 case "$ACC$STAGE" in
   barath1)
     frozen T12 $R10 hz_rf100 "$ONE --refit independent --refit_hidden 100"
@@ -63,6 +70,24 @@ case "$ACC$STAGE" in
     for s in 5 6; do dream T17 dmc_cheetah_run $s; done;;
   friend5)
     go T17 "$DRM" modal run --detach modal_app.py::overtrain_sweep --task dmc_cheetah_run --seeds 5,6 --ckpt-steps 25024,100000,500000 --updates 0,500,1000,2000,4000,8000,16000,32000;;
+  barath3)
+    train T23 cheetah 5 --run-suffix high --extra "--utd 20"
+    value T24 $R10,${R10//cheetah/cheetahshw},walker_s0,walker_s1,walker_s2,walker_s3,walker_s4;;
+  friend8) value T24 ${R10//cheetah/cheetahwide},walkerwide_s0,walkerwide_s1,walkerwide_s2,walkerwide_s3,walkerwide_s4;;
+  yousha3)
+    for s in 0 1 2 3 4; do dream T20 $WW $s --extra $AC --run-suffix _wm1024ac256; done
+    for s in 3 4; do for r in 256 1024; do dream T21 $WW $s --extra env.train_ratio=$r --run-suffix _tr$r; done; done;;
+  yousha4)
+    for s in 0 1 2 3 4; do score T20 ${WW}_wm1024ac256_s$s $WW $AC; done
+    for s in 3 4; do for r in 256 1024; do score T21 ${WW}_tr${r}_s$s $WW env.train_ratio=$r; done; done; wait;;
+  friend6)
+    for s in 3 4 5; do
+      dream T22 $WR $s
+      for r in 256 1024; do dream T22 $WR $s --extra env.train_ratio=$r --run-suffix _tr$r; done
+    done;;
+  friend7)
+    for s in 3 4; do score T21 ${WW}_s$s $WW ""; done
+    for s in 3 4 5; do score T22 ${WR}_s$s $WR ""; for r in 256 1024; do score T22 ${WR}_tr${r}_s$s $WR env.train_ratio=$r; done; done; wait;;
   *) echo "no stage $STAGE for $ACC"; exit 1;;
 esac
 echo; [ -n "${DRY:-}" ] && echo "(dry run, nothing launched)" || { echo "Launched. Recorded in launch_log.csv:"; tail -n 16 "$LOG" | grep ",$ACC,$STAGE," | cut -d, -f1-5; }
