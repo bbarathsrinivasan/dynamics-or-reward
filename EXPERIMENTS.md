@@ -12,21 +12,25 @@ Every experiment, on which account, with which run names, what we predicted and 
 
 Checkpoints stay on the account that trained them, so follow-up jobs must run on the same account.
 
-## Running now (predictions written Dec 29, 2026, before launch)
+## Current round (T11 to T17 written Dec 29, 2026, before launch)
 
 Main horizon is 15 steps. One trained agent counts as one run. Every outcome is reported, whatever it is.
 
 | Test | Question | Prediction and main outcome | Runs | Account, stage | Status |
 |---|---|---|---|---|---|
-| T11 | Does a wider dynamics model limit the damage on walker too? | Real return after frozen training is higher with 504 units than with 200 | walker s0-4, 20k and 50k, `hz_rf200`, `hz_rf504` | barath, launched by hand, then 2 | jobs running |
-| T12 | Is there a smooth curve from model size to damage? | Real return after frozen training rises with width. Clean test: 350 units beats 100, since 200 and 504 were already known | cheetah s0-9, 20k and 50k, `hz_rf100`, `hz_rf350` | barath 1, then 2 | to launch |
-| T13 | Do model size and ensembling add up? | Both effects are positive, and the wide 5-member ensemble has the highest real return. Clean test: wide beats narrow with 5 members | cheetah s0-9, 20k and 50k, `hz_rf200e`, `hz_rf504e` | barath 1, then 2 | to launch |
-| T14 | Does the wider model help **normal** MBPO training? | Higher final return on cheetah, 10 seeds against 10. Walker (5 against 5) is secondary | `cheetahwide` s0-9, `walkerwide` s0-4 | friend 1 | to launch |
-| T15 | Do more updates per real step cause more exploitation in **normal** Dreamer training? | The optimistic gap (D - A) at 500k rises with train ratio, 256 < 512 < 1024, on both tasks. Walker 512 and 1024 were already known, so walker 256 and all of cheetah are the new evidence. Secondary: return falls at 1024 | `dmc_walker_walk_tr256`, `dmc_cheetah_run_tr256`, `dmc_cheetah_run_tr1024`, s0-2 each; baselines `dmc_walker_walk`, `dmc_cheetah_run`, `dmc_walker_walk_tr1024` | yousha 1, then 2 | to launch |
-| T16 | Does the MBPO frozen-model result hold on a task we have never used? | On walker run, alignment rises more with a single model than with the ensemble, from the same starts | `walkerrun` s0-4, 20k and 50k, `hz_single`, `hz_ens` | friend 1, 2, 3 | to launch |
-| T17 | Does the Dreamer result hold in new seeds? | Alignment of D - B at 15 steps ends higher than it started in at least 11 of 12 new agent and checkpoint pairs | `dmc_walker_walk` and `dmc_cheetah_run` s3-4, 25k, 100k, 500k | friend 1, 2 | to launch |
+| T11 | Does a wider dynamics model limit the damage on walker too? | Real return after frozen training is higher with 504 units than with 200 | walker s0-4, 20k and 50k, `hz_rf200`, `hz_rf504` | barath, launched by hand, then 2 | done: not confirmed (3 of 5 runs, p = 0.25) |
+| T12 | Is there a smooth curve from model size to damage? | Real return after frozen training rises with width. Clean test: 350 units beats 100, since 200 and 504 were already known | cheetah s0-9, 20k and 50k, `hz_rf100`, `hz_rf350` | barath 1, then 2 | done: holds (p = 0.002) |
+| T13 | Do model size and ensembling add up? | Both effects are positive, and the wide 5-member ensemble has the highest real return. Clean test: wide beats narrow with 5 members | cheetah s0-9, 20k and 50k, `hz_rf200e`, `hz_rf504e` | barath 1, then 2 | done: half (width yes, members unclear) |
+| T14 | Does the wider model help **normal** MBPO training? | Higher final return on cheetah, 10 seeds against 10. Walker (5 against 5) is secondary | `cheetahwide` s0-9, `walkerwide` s0-4 | friend 1 | done: failed on cheetah, critic blow-up in 10 of 10 |
+| T15 | Do more updates per real step cause more exploitation in **normal** Dreamer training? | The optimistic gap (D - A) at 500k rises with train ratio, 256 < 512 < 1024, on both tasks. Walker 512 and 1024 were already known, so walker 256 and all of cheetah are the new evidence. Secondary: return falls at 1024 | `dmc_walker_walk_tr256`, `dmc_cheetah_run_tr256`, `dmc_cheetah_run_tr1024`, s0-2 each; baselines `dmc_walker_walk`, `dmc_cheetah_run`, `dmc_walker_walk_tr1024` | yousha 1, then 2 | done: holds on walker, not on cheetah |
+| T16 | Does the MBPO frozen-model result hold on a task we have never used? | On walker run, alignment rises more with a single model than with the ensemble, from the same starts | `walkerrun` s0-4, 20k and 50k, `hz_single`, `hz_ens` | friend 1, 2, 3 | trained (s4 still finishing Dec 30); frozen tests to launch |
+| T17 | Does the Dreamer result hold in new seeds? | Alignment of D - B at 15 steps ends higher than it started in at least 11 of 12 new agent and checkpoint pairs | `dmc_walker_walk` and `dmc_cheetah_run` s3-4, 25k, 100k, 500k | friend 1, 2 | trained; frozen tests to launch |
+| T18 | Is the cheetah collapse in T14 caused by the new account or its software? | No: at most 1 of 5 agents with the standard 200 units collapses there (written Dec 30) | `cheetahctl` s0-4 | friend 4 | to launch |
+| T19 | Do fewer updates per real step prevent the collapse? | Yes: at most 1 of 5 agents with 504 units and 5 instead of 10 updates per step collapses (written Dec 30) | `cheetahwidelow` s0-4 | friend 4 | to launch |
 
-**Known weak points, written now:** the reward model has 1 member in the single tests and 5 in the ensemble tests, so T13's member effect covers both models. In T15 the ratio changes how often the world model and the policy are updated, not the policy alone. T16 has 5 runs, so its smallest possible p-value is 0.06. If the walker run agents do not learn, T16 is reported as uninformative. Seven tests at once make a chance success likely: judge them together, and do not lead the paper with a single p-value near 0.05.
+**T17 change, Dec 30, before any frozen result:** cheetah seeds 3 and 4 already existed on yousha's account. The friend copies are separate trainings with different curves, but they share the seed number, so seeds 5 and 6 are added (friend 4, then 5). The prediction becomes at least 16 of 18 pairs, and is also reported without cheetah 3 and 4.
+
+**Known weak points, written before launch:** the reward model has 1 member in the single tests and 5 in the ensemble tests, so T13's member effect covers both models. In T15 the ratio changes how often the world model and the policy are updated, not the policy alone. T16 has 5 runs, so its smallest possible p-value is 0.06. If the walker run agents do not learn, T16 is reported as uninformative. Seven tests at once make a chance success likely: judge them together, and do not lead the paper with a single p-value near 0.05.
 
 ## Launch and collect
 
@@ -39,8 +43,8 @@ MODAL_PROFILE=<profile> python3 scripts/sync_results.py
 |---|---|
 | T11 | `python3 scripts/width_test.py walker` |
 | T12, T13 | `python3 scripts/width_curve.py` |
-| T14 | `python3 scripts/wide_training.py` |
-| T15 | to write when data is in, following `dreamer-exploitation/results/walker_tr1024/summarize.py` (folder `analysis_t15` in each run) |
+| T14, T18, T19 | `python3 scripts/wide_training.py`, `python3 scripts/critic_blowup.py` |
+| T15 | `python3 scripts/train_ratio.py` |
 | T16 | `python3 scripts/test_fixed.py results_dec23/fixed_starts walkerrun_` |
 | T17 | `python3 scripts/alignment_probe_free.py` (needs the new seeds added to its input folders) |
 

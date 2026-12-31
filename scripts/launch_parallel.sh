@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One stage of the three-account plan (see EXPERIMENTS.md). Submits jobs, returns, and writes every launch to launch_log.csv.
-#   bash scripts/launch_parallel.sh barath 1 | barath 2 | yousha 1 | yousha 2 | friend 1 | friend 2 | friend 3
+#   bash scripts/launch_parallel.sh barath 1 | barath 2 | yousha 1 | yousha 2 | friend 1 | friend 2 | friend 3 | friend 4 | friend 5
 #   add DRY=1 in front to only print the commands
 set -o pipefail
 ACC="${1:?account: barath, yousha or friend}"; STAGE="${2:?stage number}"
@@ -57,6 +57,12 @@ case "$ACC$STAGE" in
       go T17 "$DRM" modal run --detach modal_app.py::overtrain_sweep --task $t --seeds 3,4 --ckpt-steps 25024,100000,500000 --updates 0,500,1000,2000,4000,8000,16000,32000
     done;;
   friend3) fixed T16 $W5;;
+  friend4)  # why did the wide cheetah agents collapse? + two really new Dreamer cheetah seeds
+    train T18 cheetah 5 --run-suffix ctl
+    train T19 cheetah 5 --run-suffix widelow --extra "--model_hidden 504 --rew_hidden 200 --utd 5"
+    for s in 5 6; do dream T17 dmc_cheetah_run $s; done;;
+  friend5)
+    go T17 "$DRM" modal run --detach modal_app.py::overtrain_sweep --task dmc_cheetah_run --seeds 5,6 --ckpt-steps 25024,100000,500000 --updates 0,500,1000,2000,4000,8000,16000,32000;;
   *) echo "no stage $STAGE for $ACC"; exit 1;;
 esac
 echo; [ -n "${DRY:-}" ] && echo "(dry run, nothing launched)" || { echo "Launched. Recorded in launch_log.csv:"; tail -n 16 "$LOG" | grep ",$ACC,$STAGE," | cut -d, -f1-5; }

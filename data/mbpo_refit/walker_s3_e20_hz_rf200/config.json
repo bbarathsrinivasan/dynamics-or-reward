@@ -1,0 +1,61 @@
+{
+  "run_dir": "/vol/runs/walker_s3",
+  "epoch": 20,
+  "k": 25,
+  "updates": 100000,
+  "real_ratio": 0.0,
+  "fresh": false,
+  "n_real_transitions": 20000,
+  "rollout_batch": 10000,
+  "refresh_every": 2500,
+  "task": "walker-walk",
+  "ckpt_seed": 3,
+  "start_bank": "buffer",
+  "bank_refresh": 0,
+  "bank_eps": 10,
+  "bank_len": 1000,
+  "start_sources": [
+    "reset",
+    "buffer"
+  ],
+  "dyn_elites": 1,
+  "rew_elites": 1,
+  "elite_rank": 0,
+  "dyn_members": [
+    2
+  ],
+  "rew_members": [
+    3
+  ],
+  "dyn_penalty": 0.0,
+  "rew_penalty": 0.0,
+  "trunc_udyn": 0.0,
+  "det_horizon": 200,
+  "dist_penalty": 0.0,
+  "dist_log": false,
+  "dist_quantile": 0.0,
+  "dist_tau": null,
+  "bank_d0": null,
+  "full_dyn_elites": [
+    2,
+    3,
+    1,
+    4,
+    0
+  ],
+  "full_rew_elites": [
+    3,
+    2,
+    1,
+    6,
+    5
+  ],
+  "refit": "independent",
+  "shared_layers": 0,
+  "refit_hidden": 200,
+  "refit_val_mse_norm": 0.1174374669790268,
+  "refit_val_mse_raw": 2.4725613594055176,
+  "refit_error_corr": 0.8206605911254883,
+  "ckpt_error_corr_all_data": 0.8371086716651917,
+  "refit_error_corr_all_data": 0.8011742234230042
+}

@@ -79,6 +79,8 @@ def sync(profile, volume, root, dry):
             print(f"  not copied ({type(x).__name__}): {p}"); return
         if c := analysis_copy(volume, p):
             c = REPO / c; c.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(dst, c)
+            g = REPO / c.relative_to(REPO).as_posix().replace("results_dec23/mbpo/runs", "data/mbpo_training").replace("results_dec23", "data")
+            g.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(dst, g)  # small files that are committed to git
         done.append(p)
     if not dry:
         with ThreadPoolExecutor(8) as ex:

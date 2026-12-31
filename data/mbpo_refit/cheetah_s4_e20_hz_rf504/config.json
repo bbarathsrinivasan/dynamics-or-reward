@@ -1,0 +1,61 @@
+{
+  "run_dir": "/vol/runs/cheetah_s4",
+  "epoch": 20,
+  "k": 25,
+  "updates": 100000,
+  "real_ratio": 0.0,
+  "fresh": false,
+  "n_real_transitions": 20000,
+  "rollout_batch": 10000,
+  "refresh_every": 2500,
+  "task": "cheetah-run",
+  "ckpt_seed": 4,
+  "start_bank": "buffer",
+  "bank_refresh": 0,
+  "bank_eps": 10,
+  "bank_len": 1000,
+  "start_sources": [
+    "reset",
+    "buffer"
+  ],
+  "dyn_elites": 1,
+  "rew_elites": 1,
+  "elite_rank": 0,
+  "dyn_members": [
+    2
+  ],
+  "rew_members": [
+    3
+  ],
+  "dyn_penalty": 0.0,
+  "rew_penalty": 0.0,
+  "trunc_udyn": 0.0,
+  "det_horizon": 200,
+  "dist_penalty": 0.0,
+  "dist_log": false,
+  "dist_quantile": 0.0,
+  "dist_tau": null,
+  "bank_d0": null,
+  "full_dyn_elites": [
+    2,
+    3,
+    5,
+    1,
+    4
+  ],
+  "full_rew_elites": [
+    3,
+    1,
+    2,
+    0,
+    4
+  ],
+  "refit": "independent",
+  "shared_layers": 0,
+  "refit_hidden": 504,
+  "refit_val_mse_norm": 0.059690870344638824,
+  "refit_val_mse_raw": 0.16199123859405518,
+  "refit_error_corr": 0.897364616394043,
+  "ckpt_error_corr_all_data": 0.9391981959342957,
+  "refit_error_corr_all_data": 0.8788622617721558
+}

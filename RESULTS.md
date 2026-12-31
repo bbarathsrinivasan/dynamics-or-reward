@@ -1,6 +1,6 @@
 # Results: Dynamics or Reward?
 
-What we tried, what we found, and what to try next, across all three repositories. Status: December 29, 2026 (Pacific). T11 is running and T12 to T17 are planned (see `EXPERIMENTS.md`).
+What we tried, what we found, and what to try next, across all three repositories. Status: December 30, 2026 (Pacific). T11 to T15 are in; T16 to T19 are running or planned (see `EXPERIMENTS.md`). The numbers behind sections 2.3, 2.4 and 6 are in `data/`.
 
 **Question.** When a policy exploits a learned world model, which part of the model does it exploit, how does that happen, and what stops it?
 
@@ -94,6 +94,34 @@ What we tried, what we found, and what to try next, across all three repositorie
 Replaying real actions in the model gives a small or pessimistic dynamics error (−3.7 at 500k). The over-optimism appears on the actions the policy chooses inside the model.
 
 **More updates per step make it worse.** Doubling DreamerV3's train ratio on walker (512 to 1024, 3 seeds each) raised the gap at 500k from +8.6 to +16.8 with no overlap between seeds, and lowered return from about 600 to about 360. This is our strongest evidence outside the frozen test. The world model also gets twice the updates, so it is not a pure test of policy updates.
+
+### 2.3 Fewer or more updates per real step in DreamerV3 (T15)
+
+Train ratio 256, 512 (our default) and 1024, 3 seeds each, normal training. The gap is imagined minus real return over 15 steps at 500k. Script: `scripts/train_ratio.py`.
+
+| Task | Gap at 256 | 512 | 1024 | p (trend) | Return at 256 | 512 | 1024 |
+|---|---|---|---|---|---|---|---|
+| Walker walk | +0.7 | +2.6 | +5.6 | 0.001 | 873 | 593 | 360 |
+| Cheetah run | −0.3 | −0.4 | −0.5 | 0.61 | 535 | 649 | 440 |
+
+- **Walker: the prediction holds.** Halving the updates almost removes the gap (13% of imagined return falls to 3%) and raises return by about 280. No overlap between seeds at any step of the ratio.
+- **Cheetah: the prediction fails at 500k.** The model is accurate there at every ratio. At 100k the gap does rise with the ratio (−0.2, 0.0, +0.4, p = 0.04), but that was not the written outcome.
+- **What is new evidence:** walker at 512 and 1024 were known before the prediction. The new walker comparison is 256 against 512, 3 seeds each, where p cannot go below 0.10.
+- The ratio changes the world model's updates too, so this is not a pure test of policy updates. The 256 runs use newer code than two of the three 512 runs.
+
+### 2.4 A wider dynamics model in normal MBPO training (T14)
+
+504 units instead of 200, 5 independent members. Scripts: `scripts/wide_training.py`, `scripts/critic_blowup.py`.
+
+| Task | 200 units, final return | 504 units, final return | 504 units, best 5-epoch mean |
+|---|---|---|---|
+| Cheetah, 10 seeds each | 655 | **29** | 716 |
+| Walker, 5 seeds each | 608 | 755 (p = 0.25) | 763 |
+
+- **The prediction fails on cheetah, in the opposite direction.** The wide agents learn faster (598 against 482 at 60k steps, ahead in 10 of 10 seed pairs) and then all 10 lose most of their return, mostly after 65k to 95k steps.
+- **It is the critic, not the model.** Before the fall the four cells show no over-optimism (gap around zero or below) and the dynamics error keeps falling. The critic loss goes from about 0.5 to between 10^5 and 10^17.
+- **The same signature covers our earlier collapses.** Across all cheetah agents, every one that lost its return also had a critic blow-up (17 of 17), although 5 agents had one without fully collapsing. Walker had none.
+- **Not yet known:** why a more accurate model triggers it. The 200-unit agents were trained earlier on another account, and the PyTorch version is not pinned, so software is not ruled out. T18 repeats the 200-unit agents on the new account. T19 halves the updates per step.
 
 ## 3. Frozen-model test: does the policy exploit the model?
 
@@ -265,6 +293,34 @@ Same data, same starting policy, same held-out split. Only the width of the sing
 - **This does not explain ensembles.** An ensemble lowers the rise in alignment (4.2). Width does not.
 - **Caveats:** return was not the written outcome, so T11 repeats it on walker. The refitted narrow model did worse than the checkpoint's own narrow model (real return at 50k ends at 242 against 423), so refitting has a cost of its own. One wide model at 20k has very large errors (3.7 against about 0.3), which is why error size is a ratio of geometric means.
 
+### 6.2 Walker repeat (T11), more widths (T12), width with ensembles (T13)
+
+**T12, holds.** Single model, same data, 10 cheetah runs. Script: `scripts/width_curve.py`.
+
+| Width | Held-out error | Real return after | Alignment after, 15 steps |
+|---|---|---|---|
+| 100 | 0.127 | 17 | 0.67 |
+| 200 | 0.093 | 158 | 0.61 |
+| 350 | 0.075 | 241 | 0.52 |
+| 504 | 0.065 | 343 | 0.51 |
+
+The clean test uses new runs only: 350 beats 100 in 10 of 10 runs (+223, p = 0.002). The starting policies scored 264, so models of 350 units or fewer still cost return on average. Over the four widths alignment falls too (p = 0.03).
+
+**T11, not confirmed.** On walker the wide model is more accurate in 5 of 5 runs, and return is higher on average (304 against 215), but only in 3 of 5 runs (p = 0.25).
+
+**T13, half.** Real return after frozen training on cheetah:
+
+| | 1 member | 5 members |
+|---|---|---|
+| 200 units | 158 | 184 |
+| 504 units | 343 | 370 |
+
+Width helps (+185, 10/10, p = 0.002; new runs only, 9/10, p = 0.006). Members add only +27 (p = 0.17), and the wide ensemble does not clearly beat the best other cell (p = 0.42). Members do lower alignment on the same data (−0.09, p = 0.01), and the wide ensemble ends at 0.35 against 0.59 for the narrow one. The single models also use one reward member, so the member effect covers both models.
+
+**Reading:** in a frozen model, accuracy protects return, and ensembling mainly makes the errors less one-sided.
+
+### 6.3 Sharing layers in normal training
+
 **Sharing layers in normal training (cheetah return).** One run per seed.
 
 | Dynamics ensemble | Returns | Below 100 |
@@ -274,7 +330,7 @@ Same data, same starting policy, same held-out split. Only the width of the sing
 | Shared layers, 200 units | 330, 18, 24, 387, 45 | 3/5 |
 | Independent, 84 units | 525, 410, 16, 1, 157 | 2/5 |
 
-The 504-unit result is inconclusive (Fisher p = 0.21). Both small networks did poorly, with or without sharing, which points to capacity rather than sharing. In DreamerV3, the five heads' errors correlate above 0.99, and their disagreement barely tracks the true error (rank correlation 0.07 to 0.18).
+The 504-unit result is inconclusive (Fisher p = 0.21). **Update, Dec 30:** independent 504-unit members collapse in 10 of 10 agents (2.4), so width, not sharing, is the likelier trigger, and the collapse is a critic failure. The earlier reading, that small networks fail for lack of capacity, is open again. In DreamerV3, the five heads' errors correlate above 0.99, and their disagreement barely tracks the true error (rank correlation 0.07 to 0.18).
 
 ## 7. Planning with TD-MPC2
 
@@ -321,15 +377,17 @@ The 504-unit result is inconclusive (Fisher p = 0.21). Both small networks did p
 | T8 | The penalty lowers it on cartpole | **Not confirmed**, 2 of 3 |
 | T9 | DreamerV3's probe is better at 100k than at 25k, worse than at 500k | **Mostly holds**, 3 of 4 comparisons (cheetah at 15 steps fails). It is still too weak to use at 100k |
 | T10 | On the same data, a wider model is more accurate and less aligned | **Half**: more accurate, but not clearly less aligned at 15 steps (p = 0.19) |
-| T11 | On walker, the wider model gives higher real return after frozen training | Running |
-| T12 | Real return after frozen training rises with model width (100 to 504 units) | Planned |
-| T13 | Width and ensembling both help, and the wide ensemble keeps the most real return | Planned |
-| T14 | A wider dynamics model gives higher final return in normal MBPO training | Planned |
-| T15 | In normal Dreamer training, the optimistic gap rises with updates per real step | Planned |
+| T11 | On walker, the wider model gives higher real return after frozen training | **Not confirmed.** Higher on average (304 vs 215) but in 3 of 5 runs, p = 0.25 |
+| T12 | Real return after frozen training rises with model width (100 to 504 units) | **Holds**, 10 of 10 runs, p = 0.002 |
+| T13 | Width and ensembling both help, and the wide ensemble keeps the most real return | **Half.** Width helps (p = 0.002), members do not clearly add return (p = 0.17) |
+| T14 | A wider dynamics model gives higher final return in normal MBPO training | **Failed, opposite direction.** Cheetah collapses in 10 of 10 (critic blow-up); walker +147, p = 0.25 |
+| T15 | In normal Dreamer training, the optimistic gap rises with updates per real step | **Half.** Holds on walker (p = 0.001), not on cheetah at 500k (p = 0.61) |
 | T16 | On walker run (new task), a single MBPO model aligns more than the ensemble | Planned |
 | T17 | The Dreamer frozen result holds in new cheetah and walker seeds | Planned |
+| T18 | 200-unit cheetah agents on the new account do not collapse (at most 1 of 5) | Planned |
+| T19 | Halving the updates per step prevents the collapse of 504-unit cheetah agents (at most 1 of 5) | Planned |
 
-Full predictions, run names, accounts and status of T11 to T17: `EXPERIMENTS.md`.
+Full predictions, run names, accounts and status of T11 to T19: `EXPERIMENTS.md`.
 
 T3 and T4 looked positive before the start-state check. The first alignment result in DreamerV3, the signed measure and the 15-step window all came from looking at data, so DreamerV3 is exploratory evidence and MBPO is the confirmation.
 
@@ -344,7 +402,7 @@ T3 and T4 looked positive before the start-state check. The first alignment resu
 ## 11. Limitations
 
 1. The effect is shown on two bodies only (cheetah and walker), with state inputs.
-2. The main evidence comes from frozen models. In normal training we have DreamerV3 on walker only.
+2. In normal training, exploitation is shown for DreamerV3 on walker only (now at three update rates). DreamerV3 on cheetah and MBPO are accurate late in training.
 3. Alignment is related to the gap by definition. T10 shows they can separate (similar rise in alignment, different error size and return), and that alignment alone does not predict the damage.
 4. No experiment changes alignment while holding the gap fixed, so the link between fixes and alignment is a correlation.
 5. Using a single model in MBPO also reduces the reward ensemble to one member, so the two protections are mixed.
@@ -356,9 +414,9 @@ T3 and T4 looked positive before the start-state check. The first alignment resu
 
 **Now**
 
-1. **T11, model accuracy on walker.** 20 runs: 5 seeds, 20k and 50k, 200 against 504 units. Main outcome, fixed in advance: real return after frozen training, higher with the wide model.
-2. **T12 to T17** on three accounts: a width curve, width with ensembles, wide models and update rate in normal training, a new task, and new Dreamer seeds.
-3. **Write the paper meanwhile.** The main claims do not wait for these runs.
+1. **T18 and T19, the cheetah collapse.** Is it software, and does halving the updates per step prevent it?
+2. **T16 and T17.** A new task for MBPO (walker run) and new seeds for DreamerV3.
+3. **Write the paper meanwhile.**
 
 **Next, by value for the paper**
 
@@ -376,7 +434,7 @@ T3 and T4 looked positive before the start-state check. The first alignment resu
 
 ## 13. Where things are
 
-Result folders are not in git. The scripts below expect them locally.
+Small per-run files (training curves, frozen-test scores, refit errors, train-ratio summary) are in `data/`. The full download (2.6 GB, `results_all/`) and the checkpoints are not in git; checkpoints are on Modal.
 
 | Section | Script or source |
 |---|---|
@@ -390,5 +448,8 @@ Result folders are not in git. The scripts below expect them locally.
 | 5.1, DreamerV3 fixes | `scripts/alignment_fixes.py`; `dreamer-exploitation/results/overtrain_dist`, `overtrain_ens5`, `overtrain_ens5_dp1` |
 | 5.1, detector | `scripts/fix_report.py` |
 | 6 | `scripts/compare_returns.py`, `scripts/test_fixed.py`, `scripts/width_test.py`; `dreamer-exploitation/results/head_corr` |
+| 2.3 | `scripts/train_ratio.py` |
+| 2.4 | `scripts/wide_training.py`, `scripts/critic_blowup.py` |
+| 6.2 | `scripts/width_test.py walker`, `scripts/width_curve.py data` |
 | 7 | `planning-exploitation/planx/fourcell.py`, `planx/summary.py` |
 | 8, DreamerV3 probe | `dreamer-exploitation/analysis/known_error.py`, `results/known_error` |
